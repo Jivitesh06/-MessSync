@@ -9,35 +9,57 @@ interface FoodGridProps {
   isToday?: boolean;
   compact?: boolean;
   showReviewBadge?: boolean;
+  highlightedDishId?: string | null;
 }
 
 /**
- * Responsive Food Tile Grid:
- * - 2 balanced columns on mobile, 3 on tablet/desktop.
- * - Alternative "/" groups span the full width cleanly inside the grid.
+ * Balanced responsive Food Tile Grid:
+ * - Compact 2-column grid on mobile (3 on larger screens).
+ * - Prevents lone orphan tiles by stretching the last regular tile in an odd run across 2 mobile columns.
+ * - Alternative "/" groups span full width cleanly.
  */
 export const FoodGrid: React.FC<FoodGridProps> = ({
   dishes,
   isToday = false,
   compact = false,
   showReviewBadge = false,
+  highlightedDishId = null,
 }) => {
   if (!dishes || dishes.length === 0) {
     return (
-      <p className="text-[14px] text-[var(--text-secondary)] py-2">
+      <p className="text-meta text-[var(--label-secondary)] py-2">
         No dishes listed for this meal.
       </p>
     );
   }
 
+  // Group contiguous regular dishes so we can detect odd runs and avoid lone orphan tiles
+  const regularRunSpans = new Set<string>();
+  let currentRun: Dish[] = [];
+
+  const flushRun = () => {
+    if (currentRun.length % 2 === 1) {
+      regularRunSpans.add(currentRun[currentRun.length - 1].id);
+    }
+    currentRun = [];
+  };
+
+  dishes.forEach((d) => {
+    const resolved = resolveDishStructure(d);
+    if (resolved.itemType === 'alternative' && resolved.options.length >= 2) {
+      flushRun();
+    } else {
+      currentRun.push(d);
+    }
+  });
+  flushRun();
+
   return (
-    <div
-      className={`grid grid-cols-2 sm:grid-cols-3 ${
-        compact ? 'gap-2.5' : 'gap-2.5 sm:gap-3'
-      }`}
-    >
+    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
       {dishes.map((dish) => {
         const resolved = resolveDishStructure(dish);
+        const isHighlighted = Boolean(highlightedDishId && highlightedDishId === dish.id);
+
         if (resolved.itemType === 'alternative' && resolved.options.length >= 2) {
           return (
             <AlternativeFoodTile
@@ -46,6 +68,7 @@ export const FoodGrid: React.FC<FoodGridProps> = ({
               isToday={isToday}
               compact={compact}
               showReviewBadge={showReviewBadge}
+              highlighted={isHighlighted}
             />
           );
         }
@@ -56,6 +79,8 @@ export const FoodGrid: React.FC<FoodGridProps> = ({
             dish={dish}
             compact={compact}
             showReviewBadge={showReviewBadge}
+            spanFullMobile={regularRunSpans.has(dish.id)}
+            highlighted={isHighlighted}
             servingCondition={
               resolved.itemType === 'special_frequency'
                 ? resolved.servingCondition

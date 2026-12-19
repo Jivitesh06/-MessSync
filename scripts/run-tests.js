@@ -368,14 +368,18 @@ test('Scenario 12: Historical overall rating uses exact weighted average and han
 });
 
 // Scenario 13: Consistent Outline Icon Mapping & Dietary Classification (P0 Fix)
-test('Scenario 13: Paneer Bhurji is strictly Veg (no egg icon/mark); Egg dishes marked accurately', () => {
-  assert.strictEqual(getDishIconKey('Paneer Bhurji'), 'curry', 'Paneer Bhurji must NOT map to egg icon');
+test('Scenario 13: Paneer Bhurji is strictly Veg; Rice/Custard/Raita/Chilli Potato use neutral bowl icon', () => {
+  assert.strictEqual(getDishIconKey('Paneer Bhurji'), 'bowl', 'Paneer Bhurji must NOT map to egg icon');
   assert.strictEqual(classifyDietary('Paneer Bhurji', true), 'veg', 'Paneer Bhurji must be strictly veg');
   assert.strictEqual(getDishIconKey('Egg Bhurji'), 'egg');
   assert.strictEqual(classifyDietary('Egg Bhurji', false), 'egg');
   assert.strictEqual(getDishIconKey('Paneer & Egg Curry (2 Pcs)'), 'egg');
   assert.strictEqual(classifyDietary('Paneer & Egg Curry (2 Pcs)', false), 'egg');
-  assert.strictEqual(getDishIconKey('Dal Makhani'), 'dal');
+  assert.strictEqual(getDishIconKey('Jeera Rice'), 'bowl');
+  assert.strictEqual(getDishIconKey('Fruit Custard'), 'bowl');
+  assert.strictEqual(getDishIconKey('Boondi Raita'), 'bowl');
+  assert.strictEqual(getDishIconKey('Chilli Potato'), 'bowl');
+  assert.strictEqual(getDishIconKey('Dal Makhani'), 'bowl');
   assert.strictEqual(getDishIconKey('Tea'), 'coffee');
   assert.strictEqual(getDishIconKey('Salad'), 'salad');
   assert.strictEqual(getDishIconKey('Sandwich'), 'sandwich');

@@ -1,21 +1,22 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { WeekMenu } from '@/types/menu';
+import { WeekMenu, MealOccurrence } from '@/types/menu';
 import { RatingAggregate } from '@/types/rating';
 import { menuService } from '@/services/menuService';
 import { ratingService } from '@/services/ratingService';
 import { mealTimingService, normalizeWeekMenuTimings } from '@/services/mealTimingService';
 import { syncService, useSyncStatus } from '@/services/syncService';
 import { authService } from '@/services/authService';
-import { getTodayIST } from '@/utils/dateUtils';
+import { getTodayIST, getNowInIST, getSmartCurrentMeal, isMealEligibleToRate } from '@/utils/dateUtils';
 import { CalendarX2, WifiOff, RefreshCw } from 'lucide-react';
 
 import { BottomNav, NavTab } from '@/components/common/BottomNav';
 import { AppLoadingSkeleton } from '@/components/common/SkeletonMealCard';
 import { Toast } from '@/components/common/Toast';
 import { DishSearchModal } from '@/components/student/DishSearchModal';
+import { RatingModal } from '@/components/student/RatingModal';
 
 import { HomePage } from '@/pages/HomePage';
-import { MenuPage } from '@/pages/MenuPage';
+import { MenuPage, SearchScrollTarget } from '@/pages/MenuPage';
 import { RatingsPage } from '@/pages/RatingsPage';
 import { MorePage } from '@/pages/MorePage';
 import { AdminPage } from '@/pages/AdminPage';
@@ -40,6 +41,8 @@ export const App: React.FC = () => {
   const [liveAggregates, setLiveAggregates] = useState<Record<string, RatingAggregate>>({});
   const [loading, setLoading] = useState<boolean>(true);
   const [isSearchOpen, setIsSearchOpen] = useState<boolean>(false);
+  const [scrollTarget, setScrollTarget] = useState<SearchScrollTarget | null>(null);
+  const [quickRateMeal, setQuickRateMeal] = useState<MealOccurrence | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const syncState = useSyncStatus();
@@ -148,6 +151,26 @@ export const App: React.FC = () => {
     [targetDate]
   );
 
+  const handleRateTodaysMeal = useCallback(() => {
+    const now = getNowInIST();
+    const todayStr = getTodayIST();
+    const todayMeals = weekMenu?.days?.[todayStr] || [];
+    if (todayMeals.length > 0) {
+      const { meal } = getSmartCurrentMeal(todayMeals, nextMondayMeals, now);
+      if (meal && isMealEligibleToRate(meal, now).eligible) {
+        setQuickRateMeal(meal);
+        return;
+      }
+      // Fallback to most recent eligible completed meal today
+      const eligible = [...todayMeals].reverse().find((m) => isMealEligibleToRate(m, now).eligible);
+      if (eligible) {
+        setQuickRateMeal(eligible);
+        return;
+      }
+    }
+    navigateTab('home');
+  }, [weekMenu, nextMondayMeals, navigateTab]);
+
   const handleRetryLoad = () => {
     setLoading(true);
     menuService.getWeekMenu(targetDate).then((menu) => {
@@ -210,7 +233,7 @@ export const App: React.FC = () => {
               onLoggedOut={handleAdminLoggedOut}
             />
           ) : activeTab === 'ratings' ? (
-            <RatingsPage onRateTodaysMeal={() => navigateTab('home')} />
+            <RatingsPage onRateTodaysMeal={handleRateTodaysMeal} />
           ) : !weekMenu ? (
             <div className="bg-[var(--surface)] rounded-[20px] p-8 shadow-[var(--shadow-card)] text-center space-y-3 my-4">
               <CalendarX2 className="w-7 h-7 text-[var(--label-secondary)] mx-auto" strokeWidth={1.75} />
@@ -244,6 +267,8 @@ export const App: React.FC = () => {
             <MenuPage
               weekMenu={weekMenu}
               initialSelectedDate={selectedMenuDate}
+              scrollTarget={scrollTarget}
+              onScrollTargetConsumed={() => setScrollTarget(null)}
               liveAggregates={liveAggregates}
               onOpenSearch={() => setIsSearchOpen(true)}
               onNavigateWeek={handleNavigateWeek}
@@ -267,12 +292,22 @@ export const App: React.FC = () => {
           weekMenu={weekMenu}
           isOpen={isSearchOpen}
           onClose={() => setIsSearchOpen(false)}
-          onSelectMeal={(date) => {
+          onSelectMeal={(date, slotId, dishId) => {
             setSelectedMenuDate(date);
+            setScrollTarget({ slotId, dishId, nonce: Date.now() });
             navigateTab('menu');
           }}
         />
       )}
+
+      <RatingModal
+        meal={quickRateMeal}
+        isOpen={Boolean(quickRateMeal)}
+        onClose={() => setQuickRateMeal(null)}
+        onRatingSubmitted={(_mealId, isOfflinePending) => {
+          setToastMessage(isOfflinePending ? 'Saved offline' : 'Rating saved');
+        }}
+      />
 
       <Toast message={toastMessage} onDismiss={() => setToastMessage(null)} />
     </div>

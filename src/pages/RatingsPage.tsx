@@ -24,12 +24,6 @@ const SLOT_LABELS: Record<'breakfast' | 'lunch' | 'snacks' | 'dinner', string> =
   dinner: 'Dinner',
 };
 
-/**
- * Ratings screen:
- * - Single state at a time: skeleton OR data OR empty (with action) OR error (with retry).
- * - Exact fractional star fills and explicit "All time" scope labels everywhere.
- * - Subscribes to ratingService.onAnyRatingChanged so scores always agree across tabs.
- */
 export const RatingsPage: React.FC<RatingsPageProps> = ({ onRateTodaysMeal }) => {
   const [historicalStats, setHistoricalStats] = useState<
     Record<'breakfast' | 'lunch' | 'snacks' | 'dinner', HistoricalMealStats> | null
@@ -86,7 +80,6 @@ export const RatingsPage: React.FC<RatingsPageProps> = ({ onRateTodaysMeal }) =>
         </p>
       </header>
 
-      {/* Strictly ONE state at a time */}
       {loading ? (
         <RatingsSkeleton />
       ) : loadError ? (
@@ -125,8 +118,7 @@ export const RatingsPage: React.FC<RatingsPageProps> = ({ onRateTodaysMeal }) =>
         </div>
       ) : (
         <>
-          {/* Overall Mess Rating (All time, weighted) */}
-          <section className="bg-[var(--surface)] rounded-[20px] p-6 shadow-[var(--shadow-card)] text-center space-y-2.5">
+          <section className="bg-[var(--surface)] rounded-[20px] p-6 shadow-[var(--shadow-card)] text-center space-y-3">
             <p className="text-caption font-semibold uppercase tracking-[0.04em] text-[var(--label-secondary)]">
               Overall · All time
             </p>
@@ -140,7 +132,7 @@ export const RatingsPage: React.FC<RatingsPageProps> = ({ onRateTodaysMeal }) =>
               </span>
             </div>
 
-            <div className="flex justify-center pt-0.5">
+            <div className="flex justify-center">
               <FractionalStars
                 value={overallAvg}
                 size={22}
@@ -148,12 +140,25 @@ export const RatingsPage: React.FC<RatingsPageProps> = ({ onRateTodaysMeal }) =>
               />
             </div>
 
-            <p className="text-meta text-[var(--label-secondary)] tabular-nums">
-              {overallAvg.toFixed(1)} · {totalCount} {totalCount === 1 ? 'rating' : 'ratings'} (All time)
+            <p className="text-body font-semibold text-[var(--label)] tabular-nums">
+              {totalCount} total {totalCount === 1 ? 'rating' : 'ratings'}
             </p>
+
+            {onRateTodaysMeal && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={onRateTodaysMeal}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[48px] px-6 rounded-full text-meta font-semibold text-white ios-press"
+                  style={{ backgroundColor: 'var(--brand-fill)' }}
+                >
+                  <Star className="w-4 h-4" strokeWidth={1.8} aria-hidden="true" />
+                  <span>Rate today&apos;s meal</span>
+                </button>
+              </div>
+            )}
           </section>
 
-          {/* By Meal — Inset Group */}
           <section className="space-y-2">
             <h2 className="text-caption font-semibold uppercase tracking-[0.04em] text-[var(--label-secondary)] px-1">
               By meal · All time
@@ -174,13 +179,13 @@ export const RatingsPage: React.FC<RatingsPageProps> = ({ onRateTodaysMeal }) =>
                     </span>
 
                     {hasRatings && stat ? (
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-2.5 shrink-0">
                         <FractionalStars value={stat.average} size={14} />
-                        <span className="text-meta font-semibold text-[var(--label)] tabular-nums">
+                        <span className="text-meta font-bold text-[var(--label)] tabular-nums">
                           {stat.average.toFixed(1)}
                         </span>
-                        <span className="text-meta text-[var(--label-secondary)] tabular-nums">
-                          · {stat.count}
+                        <span className="text-caption font-semibold px-2 py-0.5 rounded-full bg-[var(--surface-secondary)] text-[var(--label)] tabular-nums">
+                          {stat.count} {stat.count === 1 ? 'rating' : 'ratings'}
                         </span>
                       </div>
                     ) : (
@@ -194,7 +199,6 @@ export const RatingsPage: React.FC<RatingsPageProps> = ({ onRateTodaysMeal }) =>
             </div>
           </section>
 
-          {/* Recent Feedback */}
           {reviewsWithComments.length > 0 && (
             <section className="space-y-2">
               <h2 className="text-caption font-semibold uppercase tracking-[0.04em] text-[var(--label-secondary)] px-1">

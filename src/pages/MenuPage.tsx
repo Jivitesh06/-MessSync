@@ -5,12 +5,22 @@ import { DaySelector } from '@/components/student/DaySelector';
 import { MealSection } from '@/components/student/MealSection';
 import { MessGuidelinesCard } from '@/components/student/MessGuidelinesCard';
 import { RatingModal } from '@/components/student/RatingModal';
-import { formatFriendlyDate, getTodayIST, getWeekBoundaries } from '@/utils/dateUtils';
+import { DietaryMark } from '@/components/common/DietaryMark';
+import { useISTClock } from '@/hooks/useMealSchedule';
+import { formatFriendlyDate, formatISODate, getWeekBoundaries } from '@/utils/dateUtils';
 import { Search, Info } from 'lucide-react';
+
+export interface SearchScrollTarget {
+  slotId: string;
+  dishId: string;
+  nonce: number;
+}
 
 interface MenuPageProps {
   weekMenu: WeekMenu;
   initialSelectedDate?: string;
+  scrollTarget?: SearchScrollTarget | null;
+  onScrollTargetConsumed?: () => void;
   liveAggregates: Record<string, RatingAggregate>;
   onOpenSearch: () => void;
   onNavigateWeek: (offsetDays: number) => void;
@@ -18,22 +28,19 @@ interface MenuPageProps {
   onShowToast?: (message: string) => void;
 }
 
-/**
- * Menu screen:
- * - Large title + >= 48dp Search button
- * - Bounded week navigation (stops at current week + 1 typical week; badges unconfirmed future weeks)
- * - Horizontal swipe between days (never hijacks vertical scroll)
- */
 export const MenuPage: React.FC<MenuPageProps> = ({
   weekMenu,
   initialSelectedDate,
+  scrollTarget,
+  onScrollTargetConsumed,
   liveAggregates,
   onOpenSearch,
   onNavigateWeek,
   onJumpToToday,
   onShowToast,
 }) => {
-  const todayStr = getTodayIST();
+  const now = useISTClock();
+  const todayStr = formatISODate(now);
   const currentWeekMonday = getWeekBoundaries(todayStr).monday;
   const maxAllowedMonday = (() => {
     const d = new Date(currentWeekMonday + 'T12:00:00Z');
@@ -63,6 +70,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({
   const [selectedDate, setSelectedDate] = useState<string>(resolveInitialDate);
   const [selectedMealForRating, setSelectedMealForRating] = useState<MealOccurrence | null>(null);
   const [ratingRefreshKey, setRatingRefreshKey] = useState<number>(0);
+  const [highlightedDishId, setHighlightedDishId] = useState<string | null>(null);
 
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
@@ -78,6 +86,32 @@ export const MenuPage: React.FC<MenuPageProps> = ({
     }
   }, [weekMenu.id, initialSelectedDate]);
 
+  // Smooth-scroll to meal section and highlight dish tile for 2s when jumping from search
+  useEffect(() => {
+    if (!scrollTarget) return;
+
+    const scrollTimer = setTimeout(() => {
+      const dishEl = document.querySelector(`[data-dish-id="${scrollTarget.dishId}"]`);
+      const sectionEl = document.getElementById(`meal-section-${scrollTarget.slotId}`);
+      if (dishEl) {
+        dishEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (sectionEl) {
+        sectionEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      setHighlightedDishId(scrollTarget.dishId);
+      onScrollTargetConsumed?.();
+    }, 120);
+
+    const clearHighlightTimer = setTimeout(() => {
+      setHighlightedDishId(null);
+    }, 2200);
+
+    return () => {
+      clearTimeout(scrollTimer);
+      clearTimeout(clearHighlightTimer);
+    };
+  }, [scrollTarget?.nonce]);
+
   const handleSelectDate = (date: string) => {
     if (availableDates.includes(date)) {
       setSelectedDate(date);
@@ -86,7 +120,6 @@ export const MenuPage: React.FC<MenuPageProps> = ({
     }
   };
 
-  // Horizontal swipe between days without hijacking vertical scroll
   const handleTouchStart = (e: React.TouchEvent) => {
     swipeStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
   };
@@ -110,7 +143,6 @@ export const MenuPage: React.FC<MenuPageProps> = ({
 
   return (
     <div className="space-y-4 pb-tab-bar">
-      {/* Large Title Header + Search button */}
       <header className="flex items-start justify-between gap-3 pt-0.5">
         <div className="space-y-1 min-w-0">
           <h1 className="text-large-title text-[var(--label)]">Menu</h1>
@@ -129,7 +161,6 @@ export const MenuPage: React.FC<MenuPageProps> = ({
         </button>
       </header>
 
-      {/* Bounded Mon–Sun Date Selector */}
       <DaySelector
         dates={availableDates}
         selectedDate={selectedDate}
@@ -143,7 +174,6 @@ export const MenuPage: React.FC<MenuPageProps> = ({
         isUnconfirmedWeek={isFutureUnconfirmed}
       />
 
-      {/* Explicit unconfirmed notice on each future recurring day */}
       {isFutureUnconfirmed && (
         <div
           role="note"
@@ -154,7 +184,13 @@ export const MenuPage: React.FC<MenuPageProps> = ({
         </div>
       )}
 
-      {/* Selected Day's Meals (swipe left/right to change day) */}
+      {/* One-line Dietary Legend */}
+      <div className="flex items-center gap-4 px-1 text-caption text-[var(--label-secondary)]">
+        <DietaryMark kind="veg" size="sm" showText />
+        <DietaryMark kind="egg" size="sm" showText />
+        <DietaryMark kind="nonveg" size="sm" showText />
+      </div>
+
       <div
         key={selectedDate}
         className="space-y-3.5 ios-fade-in"
@@ -172,6 +208,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({
             <MealSection
               key={meal.id}
               meal={meal}
+              now={now}
               liveAggregate={liveAggregates[meal.id]}
               onRateClick={(m, triggerEl) => {
                 returnFocusRef.current = triggerEl || null;
@@ -180,6 +217,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({
               variant="standard"
               scopeLabel={selectedDate === todayStr ? 'Today' : formatFriendlyDate(selectedDate)}
               ratingRefreshKey={ratingRefreshKey}
+              highlightedDishId={highlightedDishId}
             />
           ))
         )}

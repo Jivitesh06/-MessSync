@@ -66,6 +66,14 @@ export const MorePage: React.FC<MorePageProps> = ({
     (window.matchMedia('(display-mode: standalone)').matches ||
       (window.navigator as any).standalone === true);
 
+  const platform: 'ios' | 'android' | 'desktop' = (() => {
+    if (typeof navigator === 'undefined') return 'desktop';
+    const ua = navigator.userAgent.toLowerCase();
+    if (/iphone|ipad|ipod/.test(ua)) return 'ios';
+    if (/android/.test(ua)) return 'android';
+    return 'desktop';
+  })();
+
   useEffect(() => {
     return authService.subscribe((user) => {
       setAdminUser(user);
@@ -254,11 +262,16 @@ export const MorePage: React.FC<MorePageProps> = ({
           )}
           <a
             href="mailto:support@messsync.app?subject=MessSync%20Feedback"
-            className="w-full px-4 min-h-[52px] py-3 flex items-center justify-between gap-3 text-left ios-press"
+            className="w-full px-4 min-h-[56px] py-3 flex items-center justify-between gap-3 text-left ios-press"
           >
-            <span className="inline-flex items-center gap-2.5 text-body text-[var(--label)]">
-              <Mail className="w-4 h-4 text-[var(--label-secondary)]" strokeWidth={1.75} aria-hidden="true" />
-              <span>Send feedback</span>
+            <span className="inline-flex items-center gap-2.5 min-w-0">
+              <Mail className="w-4 h-4 text-[var(--label-secondary)] shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              <span className="min-w-0">
+                <span className="text-body text-[var(--label)] block leading-tight">Send feedback</span>
+                <span className="text-caption text-[var(--label-secondary)] block truncate">
+                  Opens email · support@messsync.app
+                </span>
+              </span>
             </span>
             <ChevronRight className="w-5 h-5 text-[var(--label-secondary)] shrink-0" strokeWidth={1.75} />
           </a>
@@ -345,24 +358,52 @@ export const MorePage: React.FC<MorePageProps> = ({
                   <X className="w-5 h-5" strokeWidth={1.75} />
                 </button>
               </div>
-              <ol className="space-y-3 text-meta text-[var(--label)]">
-                <li className="flex items-center gap-3">
-                  <span className="w-7 h-7 rounded-full bg-[var(--accent-soft)] text-[var(--brand)] font-bold flex items-center justify-center shrink-0">1</span>
-                  <span>Open MessSync in <strong>Safari</strong> on iPhone or iPad.</span>
-                </li>
-                <li className="flex items-center gap-3">
-                  <span className="w-7 h-7 rounded-full bg-[var(--accent-soft)] text-[var(--brand)] font-bold flex items-center justify-center shrink-0">2</span>
-                  <span className="inline-flex items-center gap-1 flex-wrap">
-                    Tap <strong>Share</strong> <Share className="w-4 h-4 text-[var(--brand)]" strokeWidth={1.75} /> in the toolbar.
-                  </span>
-                </li>
-                <li className="flex items-center gap-3">
-                  <span className="w-7 h-7 rounded-full bg-[var(--accent-soft)] text-[var(--brand)] font-bold flex items-center justify-center shrink-0">3</span>
-                  <span className="inline-flex items-center gap-1 flex-wrap">
-                    Tap <strong>Add to Home Screen</strong> <PlusSquare className="w-4 h-4 text-[var(--label-secondary)]" strokeWidth={1.75} /> then <strong>Add</strong>.
-                  </span>
-                </li>
-              </ol>
+              {platform === 'ios' ? (
+                <ol className="space-y-3 text-meta text-[var(--label)]">
+                  <li className="flex items-center gap-3">
+                    <span className="w-7 h-7 rounded-full bg-[var(--accent-soft)] text-[var(--brand)] font-bold flex items-center justify-center shrink-0">1</span>
+                    <span>Open MessSync in <strong>Safari</strong> on iPhone or iPad.</span>
+                  </li>
+                  <li className="flex items-center gap-3">
+                    <span className="w-7 h-7 rounded-full bg-[var(--accent-soft)] text-[var(--brand)] font-bold flex items-center justify-center shrink-0">2</span>
+                    <span className="inline-flex items-center gap-1 flex-wrap">
+                      Tap <strong>Share</strong> <Share className="w-4 h-4 text-[var(--brand)]" strokeWidth={1.75} /> in the toolbar.
+                    </span>
+                  </li>
+                  <li className="flex items-center gap-3">
+                    <span className="w-7 h-7 rounded-full bg-[var(--accent-soft)] text-[var(--brand)] font-bold flex items-center justify-center shrink-0">3</span>
+                    <span className="inline-flex items-center gap-1 flex-wrap">
+                      Tap <strong>Add to Home Screen</strong> <PlusSquare className="w-4 h-4 text-[var(--label-secondary)]" strokeWidth={1.75} /> then <strong>Add</strong>.
+                    </span>
+                  </li>
+                </ol>
+              ) : platform === 'android' ? (
+                <ol className="space-y-3 text-meta text-[var(--label)]">
+                  <li className="flex items-center gap-3">
+                    <span className="w-7 h-7 rounded-full bg-[var(--accent-soft)] text-[var(--brand)] font-bold flex items-center justify-center shrink-0">1</span>
+                    <span>Open MessSync in <strong>Chrome</strong> on Android.</span>
+                  </li>
+                  <li className="flex items-center gap-3">
+                    <span className="w-7 h-7 rounded-full bg-[var(--accent-soft)] text-[var(--brand)] font-bold flex items-center justify-center shrink-0">2</span>
+                    <span>Tap the <strong>⋮ menu</strong> at the top right.</span>
+                  </li>
+                  <li className="flex items-center gap-3">
+                    <span className="w-7 h-7 rounded-full bg-[var(--accent-soft)] text-[var(--brand)] font-bold flex items-center justify-center shrink-0">3</span>
+                    <span>Tap <strong>Add to Home screen</strong> or <strong>Install app</strong>.</span>
+                  </li>
+                </ol>
+              ) : (
+                <ol className="space-y-3 text-meta text-[var(--label)]">
+                  <li className="flex items-center gap-3">
+                    <span className="w-7 h-7 rounded-full bg-[var(--accent-soft)] text-[var(--brand)] font-bold flex items-center justify-center shrink-0">1</span>
+                    <span>In <strong>Chrome</strong> or <strong>Edge</strong>, look for the install icon on the right side of the address bar.</span>
+                  </li>
+                  <li className="flex items-center gap-3">
+                    <span className="w-7 h-7 rounded-full bg-[var(--accent-soft)] text-[var(--brand)] font-bold flex items-center justify-center shrink-0">2</span>
+                    <span>Or open browser menu and choose <strong>Install MessSync</strong>.</span>
+                  </li>
+                </ol>
+              )}
               <button
                 type="button"
                 onClick={() => setShowIOSGuide(false)}

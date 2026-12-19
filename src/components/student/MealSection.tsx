@@ -4,8 +4,10 @@ import { RatingAggregate, RatingRecord, FEEDBACK_TAG_LABELS } from '@/types/rati
 import {
   computeMealStatus,
   formatFriendlyDate,
+  formatISODate,
   formatRatingDate,
   formatTime12h,
+  getNowInIST,
   isMealEligibleToRate,
 } from '@/utils/dateUtils';
 import { ratingService } from '@/services/ratingService';
@@ -23,13 +25,34 @@ interface MealSectionProps {
   dateLabel?: string;
   scopeLabel?: 'Today' | 'This week' | 'All time' | string;
   ratingRefreshKey?: number;
+  highlightedDishId?: string | null;
 }
 
-/**
- * Clean meal card adhering to the unified MessSync type scale,
- * >= 48dp hit targets, high-contrast metadata (>= 4.5:1),
- * fractional star fills, explicit score scope label, and dietary marks.
- */
+function formatDayShort(dateStr: string): string {
+  try {
+    const d = new Date(dateStr + 'T12:00:00Z');
+    return d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+  } catch {
+    return dateStr;
+  }
+}
+
+function getRatingOpenLabel(meal: MealOccurrence, now: Date): string {
+  const todayStr = formatISODate(now);
+  const tom = new Date(todayStr + 'T12:00:00Z');
+  tom.setUTCDate(tom.getUTCDate() + 1);
+  const tomorrowStr = tom.toISOString().split('T')[0];
+
+  const timeStr = formatTime12h(meal.startTime);
+  if (meal.date === todayStr) {
+    return `Rating opens today, ${formatDayShort(meal.date)}, ${timeStr}`;
+  }
+  if (meal.date === tomorrowStr) {
+    return `Rating opens tomorrow, ${formatDayShort(meal.date)}, ${timeStr}`;
+  }
+  return `Rating opens ${formatDayShort(meal.date)}, ${timeStr}`;
+}
+
 export const MealSection: React.FC<MealSectionProps> = ({
   meal,
   now,
@@ -40,14 +63,16 @@ export const MealSection: React.FC<MealSectionProps> = ({
   dateLabel,
   scopeLabel = 'Today',
   ratingRefreshKey = 0,
+  highlightedDishId = null,
 }) => {
   const [hasRated, setHasRated] = useState<boolean>(false);
   const [showFeedback, setShowFeedback] = useState<boolean>(false);
   const [reviews, setReviews] = useState<RatingRecord[]>([]);
   const [loadingReviews, setLoadingReviews] = useState<boolean>(false);
 
-  const statusInfo = computeMealStatus(meal, now);
-  const eligibility = isMealEligibleToRate(meal, now);
+  const effectiveNow = now || getNowInIST();
+  const statusInfo = computeMealStatus(meal, effectiveNow);
+  const eligibility = isMealEligibleToRate(meal, effectiveNow);
   const ratingAvg = liveAggregate?.average ?? 0;
   const ratingCount = liveAggregate?.count ?? 0;
   const isPrimary = variant === 'primary';
@@ -84,7 +109,10 @@ export const MealSection: React.FC<MealSectionProps> = ({
       : null;
 
   return (
-    <article className="min-w-0 bg-[var(--surface)] rounded-[20px] p-4 sm:p-5 shadow-[var(--shadow-card)]">
+    <article
+      id={`meal-section-${meal.slotId}`}
+      className="min-w-0 bg-[var(--surface)] rounded-[20px] p-4 sm:p-5 shadow-[var(--shadow-card)] scroll-mt-6"
+    >
       {/* Header */}
       <header className={`${isPrimary ? 'mb-4' : 'mb-3.5'}`}>
         {showDate && (
@@ -128,7 +156,11 @@ export const MealSection: React.FC<MealSectionProps> = ({
       </header>
 
       {/* Consistent Icon + Dietary Mark Food Tiles */}
-      <FoodGrid dishes={meal.dishes} isToday={statusInfo.isToday} />
+      <FoodGrid
+        dishes={meal.dishes}
+        isToday={statusInfo.isToday}
+        highlightedDishId={highlightedDishId}
+      />
 
       {/* Footer: Score + Scope + Single >= 48dp Action */}
       <footer className="mt-4 pt-3 border-t border-[var(--separator)] flex items-center justify-between gap-3 flex-wrap">
@@ -159,7 +191,7 @@ export const MealSection: React.FC<MealSectionProps> = ({
           ) : (
             <span className="inline-flex items-center gap-1.5 text-meta text-[var(--label-secondary)]">
               <Clock className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-              <span>Rating opens at {formatTime12h(meal.startTime)}</span>
+              <span>{getRatingOpenLabel(meal, effectiveNow)}</span>
             </span>
           )}
         </div>
@@ -181,7 +213,13 @@ export const MealSection: React.FC<MealSectionProps> = ({
               color={hasRated ? '#F59E0B' : '#FFFFFF'}
               aria-hidden="true"
             />
-            <span>{hasRated ? 'Edit rating' : 'Rate meal'}</span>
+            <span>
+              {hasRated
+                ? 'Edit rating'
+                : statusInfo.status === 'serving_now'
+                ? `Rate meal · closes ${formatTime12h(meal.endTime)}`
+                : 'Rate meal'}
+            </span>
           </button>
         )}
       </footer>

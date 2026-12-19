@@ -40,7 +40,9 @@ function triggerHaptic() {
  */
 export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange }) => {
   const activeIndex = Math.max(0, TABS.findIndex((t) => t.id === activeTab));
-  const [highlightedIndex, setHighlightedIndex] = useState<number>(activeIndex);
+  // Single source of truth for bubble + icon/label color during drag AND tap transitions
+  const [dragHighlightIndex, setDragHighlightIndex] = useState<number | null>(null);
+  const selectedIndex = dragHighlightIndex !== null ? dragHighlightIndex : activeIndex;
   const [isPressed, setIsPressed] = useState<boolean>(false);
 
   const trackRef = useRef<HTMLDivElement | null>(null);
@@ -105,12 +107,12 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange }) 
   );
 
   useLayoutEffect(() => {
-    snapToIndex(activeIndex, false);
+    snapToIndex(selectedIndex, false);
   }, []);
 
   useEffect(() => {
-    setHighlightedIndex(activeIndex);
     if (!dragStateRef.current.active) {
+      setDragHighlightIndex(null);
       snapToIndex(activeIndex, true);
     }
   }, [activeIndex, snapToIndex]);
@@ -209,7 +211,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange }) 
     const nearest = computeNearestIndex(clampedX, slotWidth);
     if (nearest !== state.highlighted) {
       state.highlighted = nearest;
-      setHighlightedIndex(nearest);
+      setDragHighlightIndex(nearest);
       triggerHaptic();
     }
   };
@@ -248,7 +250,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange }) 
     state.velocity = 0;
 
     setIsPressed(false);
-    setHighlightedIndex(targetIdx);
+    setDragHighlightIndex(null);
     snapToIndex(targetIdx, true);
 
     if (!cancelled && TABS[targetIdx].id !== activeTab) {
@@ -313,17 +315,16 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange }) 
 
           {TABS.map((tab, idx) => {
             const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
-            const isHighlighted = highlightedIndex === idx;
+            const isSelected = selectedIndex === idx;
 
             return (
               <button
                 key={tab.id}
                 type="button"
                 role="tab"
-                aria-selected={isActive}
-                aria-current={isActive ? 'page' : undefined}
-                data-highlighted={isHighlighted ? 'true' : 'false'}
+                aria-selected={isSelected}
+                aria-current={isSelected ? 'page' : undefined}
+                data-highlighted={isSelected ? 'true' : 'false'}
                 onClick={(e) => {
                   // Handle synthetic assistive-tech activation without double-firing pointerup taps
                   if (e.detail === 0 && TABS[idx].id !== activeTab) {
@@ -333,17 +334,17 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange }) 
                 onKeyDown={(e) => handleKeyDown(e, idx)}
                 className="liquid-tab-btn relative z-10 flex flex-col items-center justify-center gap-[3px] min-h-[48px] h-full rounded-full focus-visible:outline-2 focus-visible:outline-offset-0"
                 style={{
-                  color: isHighlighted ? 'var(--brand)' : 'var(--pill-tab-inactive)',
+                  color: isSelected ? 'var(--brand)' : 'var(--pill-tab-inactive)',
                 }}
               >
                 <Icon
                   className="w-6 h-6 shrink-0 pointer-events-none"
-                  strokeWidth={isHighlighted ? 2.2 : 1.75}
-                  fill={isHighlighted && tab.id === 'ratings' ? 'currentColor' : 'none'}
+                  strokeWidth={isSelected ? 2.2 : 1.75}
+                  fill={isSelected && tab.id === 'ratings' ? 'currentColor' : 'none'}
                 />
                 <span
                   className={`text-[11px] leading-none tracking-[0.01em] pointer-events-none ${
-                    isHighlighted ? 'font-bold' : 'font-medium'
+                    isSelected ? 'font-bold' : 'font-medium'
                   }`}
                 >
                   {tab.label}

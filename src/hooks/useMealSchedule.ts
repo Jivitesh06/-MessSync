@@ -16,14 +16,40 @@ export interface MealScheduleResult {
 }
 
 /**
+ * Live IST clock hook that recalculates every 30 seconds AND immediately
+ * whenever the tab becomes visible, regains focus, or restores from bfcache.
+ */
+export function useISTClock(): Date {
+  const [now, setNow] = useState<Date>(() => getNowInIST());
+
+  useEffect(() => {
+    const syncNow = () => setNow(getNowInIST());
+    // Sync immediately on mount so tab switches never show stale meal state
+    syncNow();
+
+    const timer = setInterval(syncNow, 30000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') syncNow();
+    };
+
+    window.addEventListener('focus', syncNow);
+    window.addEventListener('pageshow', syncNow);
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', syncNow);
+      window.removeEventListener('pageshow', syncNow);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
+
+  return now;
+}
+
+/**
  * Pure selector computing the primary meal and chronological remaining upcoming meals.
  * Never returns already completed meals for the Today view.
- *
- * Examples:
- * - During Breakfast -> primary: Breakfast; upcoming: [Lunch, Evening Snacks, Dinner]
- * - During Lunch     -> primary: Lunch;     upcoming: [Evening Snacks, Dinner]
- * - During Dinner    -> primary: Dinner;    upcoming: [Tomorrow's Breakfast]
- * - After Dinner     -> primary: Tomorrow's Breakfast (isTomorrow: true); upcoming: []
  */
 export function selectMealSchedule(
   todayMeals: MealOccurrence[],
@@ -63,7 +89,6 @@ export function selectMealSchedule(
     };
   }
 
-  // If primary meal is the final meal of today (Dinner), surface Tomorrow's Breakfast next
   if (tomorrowMeals && tomorrowMeals.length > 0) {
     const tomorrowBreakfast =
       tomorrowMeals.find((m) => m.slotId === 'breakfast') || tomorrowMeals[0];
@@ -74,7 +99,6 @@ export function selectMealSchedule(
     };
   }
 
-  // Safe fallback if tomorrow's menu isn't loaded yet
   return {
     primaryMeal,
     isTomorrow: false,
@@ -83,22 +107,13 @@ export function selectMealSchedule(
 }
 
 /**
- * Live IST clock hook returning current meal, tomorrow status, and upcoming meals.
- * Updates automatically every 15 seconds without requiring page reloads.
+ * Live IST meal schedule hook — always fresh on mount, tab return, focus, and every 30s.
  */
 export function useMealSchedule(
   weekMenu: WeekMenu | null,
   tomorrowMealsOverride?: MealOccurrence[]
 ): MealScheduleResult {
-  const [now, setNow] = useState<Date>(() => getNowInIST());
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setNow(getNowInIST());
-    }, 15000);
-    return () => clearInterval(timer);
-  }, []);
-
+  const now = useISTClock();
   const todayStr = formatISODate(now);
 
   return useMemo(() => {
@@ -117,7 +132,6 @@ export function useMealSchedule(
       ? weekMenu.days[tomorrowStr]
       : tomorrowMealsOverride;
 
-    // If viewing a week that doesn't contain todayStr (e.g. edge midnight transition), fall back gracefully
     const pool = todayMeals.length > 0 ? todayMeals : Object.values(weekMenu.days)[0] || [];
     const schedule = selectMealSchedule(pool, tomorrowMeals, now);
 

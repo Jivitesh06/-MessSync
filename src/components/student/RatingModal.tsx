@@ -51,6 +51,7 @@ export const RatingModal: React.FC<RatingModalProps> = ({
 
   const submitLockRef = useRef<boolean>(false);
   const dragStartYRef = useRef<number | null>(null);
+  const dragPointerIdRef = useRef<number | null>(null);
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
 
@@ -172,22 +173,30 @@ export const RatingModal: React.FC<RatingModalProps> = ({
     }
   };
 
-  const handleDragStart = (e: React.TouchEvent) => {
-    dragStartYRef.current = e.touches[0].clientY;
+  const handleDragPointerDown = (e: React.PointerEvent<HTMLElement>) => {
+    if ((e.target as HTMLElement).closest('button')) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    dragStartYRef.current = e.clientY;
+    dragPointerIdRef.current = e.pointerId;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
   };
-  const handleDragMove = (e: React.TouchEvent) => {
-    if (dragStartYRef.current === null) return;
-    const dy = e.touches[0].clientY - dragStartYRef.current;
+  const handleDragPointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    if (dragStartYRef.current === null || e.pointerId !== dragPointerIdRef.current) return;
+    const dy = e.clientY - dragStartYRef.current;
     if (dy > 0) setDragY(dy);
   };
-  const handleDragEnd = () => {
-    if (dragY > 90) {
-      setDragY(0);
-      onClose();
-    } else {
-      setDragY(0);
-    }
+  const handleDragPointerEnd = (e: React.PointerEvent<HTMLElement>) => {
+    if (e.pointerId !== dragPointerIdRef.current) return;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {}
+    const shouldClose = dragY > 80;
     dragStartYRef.current = null;
+    dragPointerIdRef.current = null;
+    setDragY(0);
+    if (shouldClose) onClose();
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -255,40 +264,38 @@ export const RatingModal: React.FC<RatingModalProps> = ({
         className="w-full max-w-lg bg-[var(--surface)] rounded-t-[24px] sm:rounded-[20px] shadow-[var(--shadow-sheet)] overflow-hidden max-h-[92dvh] flex flex-col ios-sheet-up"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Drag-to-dismiss grabber */}
+        {/* Drag-to-dismiss grabber & header (touch + mouse, zero text selection) */}
         <div
-          className="sm:hidden flex justify-center pt-3 pb-1 shrink-0 touch-none"
-          onTouchStart={handleDragStart}
-          onTouchMove={handleDragMove}
-          onTouchEnd={handleDragEnd}
+          className="cursor-grab active:cursor-grabbing touch-none select-none shrink-0"
+          style={{ WebkitUserSelect: 'none' }}
+          onPointerDown={handleDragPointerDown}
+          onPointerMove={handleDragPointerMove}
+          onPointerUp={handleDragPointerEnd}
+          onPointerCancel={handleDragPointerEnd}
         >
-          <span className="w-10 h-[5px] rounded-full bg-[var(--surface-tertiary)]" />
-        </div>
-
-        {/* Sheet Header */}
-        <div
-          className="px-5 py-3 border-b border-[var(--separator)] flex items-center justify-between gap-3 shrink-0"
-          onTouchStart={handleDragStart}
-          onTouchMove={handleDragMove}
-          onTouchEnd={handleDragEnd}
-        >
-          <div className="min-w-0">
-            <p className="text-meta text-[var(--label-secondary)] truncate">
-              {formatFriendlyDate(meal.date)} · {meal.name}
-            </p>
-            <h3 id="rating-modal-title" className="text-headline text-[var(--label)]">
-              {existingRating ? 'Your previous rating' : 'Rate meal'}
-            </h3>
+          <div className="flex justify-center pt-3 pb-1">
+            <span className="w-10 h-[5px] rounded-full bg-[var(--surface-tertiary)]" />
           </div>
-          <button
-            ref={closeBtnRef}
-            type="button"
-            onClick={onClose}
-            aria-label="Close rating sheet"
-            className="w-11 h-11 rounded-full bg-[var(--surface-secondary)] flex items-center justify-center text-[var(--label-secondary)] hover:text-[var(--label)] ios-press shrink-0"
-          >
-            <X className="w-5 h-5" strokeWidth={1.75} />
-          </button>
+
+          <div className="px-5 py-3 border-b border-[var(--separator)] flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-meta text-[var(--label-secondary)] truncate">
+                {formatFriendlyDate(meal.date)} · {meal.name}
+              </p>
+              <h3 id="rating-modal-title" className="text-headline text-[var(--label)]">
+                {existingRating ? 'Your previous rating' : 'Rate meal'}
+              </h3>
+            </div>
+            <button
+              ref={closeBtnRef}
+              type="button"
+              onClick={onClose}
+              aria-label="Close rating sheet"
+              className="w-11 h-11 rounded-full bg-[var(--surface-secondary)] flex items-center justify-center text-[var(--label-secondary)] hover:text-[var(--label)] ios-press shrink-0"
+            >
+              <X className="w-5 h-5" strokeWidth={1.75} />
+            </button>
+          </div>
         </div>
 
         {/* Body */}
