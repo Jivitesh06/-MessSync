@@ -15,7 +15,8 @@ import {
   isMealEligibleToRate,
   formatRatingDate,
 } from '../src/utils/dateUtils.js';
-import { getFoodEmoji, DEFAULT_FOOD_EMOJI } from '../src/utils/foodEmoji.js';
+import { getDishIconKey } from '../src/components/common/DishIcon.js';
+import { classifyDietary } from '../src/components/common/DietaryMark.js';
 import { selectMealSchedule } from '../src/hooks/useMealSchedule.js';
 import { computeWeekDiff, applyAcceptedDiff } from '../src/services/diffService.js';
 import { parseMenuTextToWeek } from '../src/services/ocrService.js';
@@ -366,28 +367,21 @@ test('Scenario 12: Historical overall rating uses exact weighted average and han
   assert.strictEqual(formatRatingDate(null), '');
 });
 
-// Scenario 13: Deterministic Food Emoji Mapping
-test('Scenario 13: Food emoji mapping returns deterministic relevant emojis and neutral fallback', () => {
-  assert.strictEqual(getFoodEmoji('Dal Makhani'), '🥣');
-  assert.strictEqual(getFoodEmoji('Jeera Rice'), '🍚');
-  assert.strictEqual(getFoodEmoji('Aloo Paratha'), '🫓');
-  assert.strictEqual(getFoodEmoji('Aloo Jeera'), '🥔');
-  assert.strictEqual(getFoodEmoji('Salad'), '🥗');
-  assert.strictEqual(getFoodEmoji('Tea'), '☕');
-  assert.strictEqual(getFoodEmoji('Cornflakes With Milk'), '🥛');
-  assert.strictEqual(getFoodEmoji('Sandwich'), '🥪');
-  assert.strictEqual(getFoodEmoji('Fruit'), '🍎');
-  assert.strictEqual(getFoodEmoji('Egg Bhurji'), '🥚');
-  assert.strictEqual(getFoodEmoji('Paneer & Egg Curry (2 Pcs)'), '🥚');
-  assert.strictEqual(getFoodEmoji('Veg Pasta'), '🍝');
-  assert.strictEqual(getFoodEmoji('Gulab Jamun'), '🍮');
-  assert.strictEqual(getFoodEmoji('Chips'), '🍟');
-  assert.strictEqual(getFoodEmoji('Poha'), '🥣');
-  assert.strictEqual(getFoodEmoji('Sweet Daliya'), '🍮');
-  assert.strictEqual(getFoodEmoji('Black Chana Chat'), '🥗');
-  assert.strictEqual(getFoodEmoji('Namkeen'), '🥨');
-  assert.strictEqual(getFoodEmoji('Mystery Chef Dish'), DEFAULT_FOOD_EMOJI);
-  assert.strictEqual(getFoodEmoji('Dal Makhani'), getFoodEmoji('Dal Makhani'));
+// Scenario 13: Consistent Outline Icon Mapping & Dietary Classification (P0 Fix)
+test('Scenario 13: Paneer Bhurji is strictly Veg (no egg icon/mark); Egg dishes marked accurately', () => {
+  assert.strictEqual(getDishIconKey('Paneer Bhurji'), 'curry', 'Paneer Bhurji must NOT map to egg icon');
+  assert.strictEqual(classifyDietary('Paneer Bhurji', true), 'veg', 'Paneer Bhurji must be strictly veg');
+  assert.strictEqual(getDishIconKey('Egg Bhurji'), 'egg');
+  assert.strictEqual(classifyDietary('Egg Bhurji', false), 'egg');
+  assert.strictEqual(getDishIconKey('Paneer & Egg Curry (2 Pcs)'), 'egg');
+  assert.strictEqual(classifyDietary('Paneer & Egg Curry (2 Pcs)', false), 'egg');
+  assert.strictEqual(getDishIconKey('Dal Makhani'), 'dal');
+  assert.strictEqual(getDishIconKey('Tea'), 'coffee');
+  assert.strictEqual(getDishIconKey('Salad'), 'salad');
+  assert.strictEqual(getDishIconKey('Sandwich'), 'sandwich');
+  assert.strictEqual(getDishIconKey('Gulab Jamun'), 'dessert');
+  assert.strictEqual(getDishIconKey('Mystery Chef Dish'), 'default');
+  assert.strictEqual(classifyDietary('Chicken Curry', false), 'nonveg');
 });
 
 // Scenario 14: Chronological Upcoming Meals Selector (Zero Completed Meals on Today)

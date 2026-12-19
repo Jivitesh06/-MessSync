@@ -10,6 +10,8 @@ import { getTodayIST } from '@/utils/dateUtils';
 import { CalendarX2, WifiOff, RefreshCw } from 'lucide-react';
 
 import { BottomNav, NavTab } from '@/components/common/BottomNav';
+import { AppLoadingSkeleton } from '@/components/common/SkeletonMealCard';
+import { Toast } from '@/components/common/Toast';
 import { DishSearchModal } from '@/components/student/DishSearchModal';
 
 import { HomePage } from '@/pages/HomePage';
@@ -38,6 +40,7 @@ export const App: React.FC = () => {
   const [liveAggregates, setLiveAggregates] = useState<Record<string, RatingAggregate>>({});
   const [loading, setLoading] = useState<boolean>(true);
   const [isSearchOpen, setIsSearchOpen] = useState<boolean>(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const syncState = useSyncStatus();
 
@@ -52,18 +55,18 @@ export const App: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, []);
 
+  const refreshActiveMenu = useCallback(async () => {
+    const menu = await menuService.getWeekMenu(targetDate);
+    setWeekMenu(menu);
+  }, [targetDate]);
+
   const handleAdminLoggedOut = useCallback(() => {
     navigateTab('home', { replace: true });
-    // Refresh active menu view seamlessly without requiring page reload
-    menuService.getWeekMenu(targetDate).then((menu) => {
-      setWeekMenu(menu);
-    });
-  }, [navigateTab, targetDate]);
+    refreshActiveMenu();
+  }, [navigateTab, refreshActiveMenu]);
 
   useEffect(() => {
-    const onHashOrPop = () => {
-      setActiveTabState(readRouteFromHash());
-    };
+    const onHashOrPop = () => setActiveTabState(readRouteFromHash());
     window.addEventListener('hashchange', onHashOrPop);
     window.addEventListener('popstate', onHashOrPop);
     return () => {
@@ -154,26 +157,34 @@ export const App: React.FC = () => {
   };
 
   if (loading) {
-    return (
-      <div className="min-h-[100dvh] bg-[var(--bg-main)] flex items-center justify-center p-4">
-        <div className="w-6 h-6 rounded-full border-2 border-[var(--separator)] border-t-[var(--accent)] animate-spin" aria-label="Loading" />
-      </div>
-    );
+    return <AppLoadingSkeleton />;
   }
 
+  const lastUpdatedAt = weekMenu?.publishedAt || syncState.lastSyncedAt || null;
+  const offlineUpdatedLabel = lastUpdatedAt
+    ? new Date(lastUpdatedAt).toLocaleString('en-IN', {
+        day: 'numeric',
+        month: 'short',
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+      })
+    : null;
+
   return (
-    <div className="min-h-[100dvh] bg-[var(--bg-main)] text-[var(--text-primary)] flex flex-col font-sans selection:bg-red-500/15">
-      {/* Contextual offline strip — only rendered when actually offline */}
+    <div className="min-h-[100dvh] bg-[var(--bg)] text-[var(--label)] flex flex-col font-sans selection:bg-red-500/15">
+      {/* Honest offline strip with timestamp */}
       {!syncState.isOnline && activeTab !== 'admin' && (
-        <div className="pt-[env(safe-area-inset-top)] bg-amber-500/10 border-b border-amber-500/20">
-          <div className="max-w-2xl mx-auto px-4 py-1.5 flex items-center justify-center gap-1.5 text-[12px] font-medium text-amber-800 dark:text-amber-300">
-            <WifiOff className="w-3.5 h-3.5 shrink-0" />
-            <span>Offline — showing saved menu</span>
+        <div className="pt-[env(safe-area-inset-top)] bg-[var(--alt-bg)] border-b border-[var(--alt-border)]">
+          <div className="max-w-2xl mx-auto px-4 py-2 flex items-center justify-center gap-1.5 text-caption font-medium text-[var(--alt-label)]">
+            <WifiOff className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            <span>
+              Showing saved menu{offlineUpdatedLabel ? ` · Updated ${offlineUpdatedLabel}` : ''}
+            </span>
           </div>
         </div>
       )}
 
-      {/* Main Content starts naturally below native iOS status bar / safe area */}
       <main
         className={`flex-1 max-w-2xl w-full mx-auto px-4 sm:px-5 ${
           !syncState.isOnline && activeTab !== 'admin'
@@ -193,19 +204,20 @@ export const App: React.FC = () => {
             />
           ) : activeTab === 'more' ? (
             <MorePage
+              lastUpdatedAt={lastUpdatedAt}
               onOpenAdminLogin={() => navigateTab('admin')}
               onNavigateToAdmin={() => navigateTab('admin')}
               onLoggedOut={handleAdminLoggedOut}
             />
           ) : activeTab === 'ratings' ? (
-            <RatingsPage />
+            <RatingsPage onRateTodaysMeal={() => navigateTab('home')} />
           ) : !weekMenu ? (
-            <div className="bg-[var(--surface-primary)] rounded-[var(--radius-card)] p-8 shadow-[var(--shadow-card)] text-center space-y-3 my-4">
-              <CalendarX2 className="w-7 h-7 text-[var(--text-secondary)] mx-auto" />
-              <h2 className="text-[17px] font-semibold text-[var(--text-primary)] tracking-tight">
+            <div className="bg-[var(--surface)] rounded-[20px] p-8 shadow-[var(--shadow-card)] text-center space-y-3 my-4">
+              <CalendarX2 className="w-7 h-7 text-[var(--label-secondary)] mx-auto" strokeWidth={1.75} />
+              <h2 className="text-headline text-[var(--label)]">
                 No menu published yet
               </h2>
-              <p className="text-[14px] text-[var(--text-secondary)] max-w-xs mx-auto leading-relaxed">
+              <p className="text-meta text-[var(--label-secondary)] max-w-xs mx-auto">
                 {!syncState.isOnline
                   ? 'Connect to the internet to load the latest menu.'
                   : 'Check back soon for the updated mess schedule.'}
@@ -213,9 +225,9 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 onClick={handleRetryLoad}
-                className="mt-1 px-4 py-2 rounded-full bg-[var(--text-primary)] text-[var(--surface-primary)] text-[13px] font-semibold inline-flex items-center gap-1.5 ios-press"
+                className="mt-1 min-h-[48px] px-6 rounded-full bg-[var(--label)] text-[var(--surface)] text-meta font-semibold inline-flex items-center gap-2 ios-press"
               >
-                <RefreshCw className="w-3.5 h-3.5" />
+                <RefreshCw className="w-4 h-4" strokeWidth={1.75} />
                 <span>Retry</span>
               </button>
             </div>
@@ -224,6 +236,9 @@ export const App: React.FC = () => {
               weekMenu={weekMenu}
               tomorrowMealsOverride={nextMondayMeals}
               liveAggregates={liveAggregates}
+              lastUpdatedAt={lastUpdatedAt}
+              onRefresh={refreshActiveMenu}
+              onShowToast={setToastMessage}
             />
           ) : (
             <MenuPage
@@ -237,6 +252,7 @@ export const App: React.FC = () => {
                 setSelectedMenuDate(today);
                 setTargetDate(today);
               }}
+              onShowToast={setToastMessage}
             />
           )}
         </div>
@@ -257,6 +273,8 @@ export const App: React.FC = () => {
           }}
         />
       )}
+
+      <Toast message={toastMessage} onDismiss={() => setToastMessage(null)} />
     </div>
   );
 };

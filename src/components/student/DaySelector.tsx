@@ -8,12 +8,16 @@ interface DaySelectorProps {
   onSelectDate: (date: string) => void;
   onPreviousWeek?: () => void;
   onNextWeek?: () => void;
+  disablePrevWeek?: boolean;
+  disableNextWeek?: boolean;
   onJumpToToday?: () => void;
   weekLabel?: string;
+  isUnconfirmedWeek?: boolean;
 }
 
 /**
- * Apple Calendar-inspired 7-day strip fitting Mon–Sun cleanly without scrolling or clipping.
+ * Day pills and bounded week navigation with >= 48dp hit targets,
+ * distinct Today vs Selected markers, and honest "Typical week" badge.
  */
 export const DaySelector: React.FC<DaySelectorProps> = ({
   dates,
@@ -21,8 +25,11 @@ export const DaySelector: React.FC<DaySelectorProps> = ({
   onSelectDate,
   onPreviousWeek,
   onNextWeek,
+  disablePrevWeek = false,
+  disableNextWeek = false,
   onJumpToToday,
   weekLabel,
+  isUnconfirmedWeek = false,
 }) => {
   const todayStr = getTodayIST();
   const isViewingToday = selectedDate === todayStr;
@@ -38,15 +45,23 @@ export const DaySelector: React.FC<DaySelectorProps> = ({
   return (
     <div className="space-y-2.5">
       <div className="flex items-center justify-between gap-2 px-0.5">
-        <span className="text-[13px] font-medium text-[var(--text-secondary)] truncate">
-          {weekLabel || 'This week'}
-        </span>
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="min-w-0">
+          <span className="text-meta text-[var(--label-secondary)] block truncate">
+            {weekLabel || 'This week'}
+          </span>
+          {isUnconfirmedWeek && (
+            <span className="inline-block mt-1 text-caption font-semibold px-2.5 py-0.5 rounded-full bg-[var(--alt-bg)] text-[var(--alt-label)] border border-[var(--alt-border)]">
+              Typical week — not yet confirmed
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-0.5 shrink-0">
           {!isViewingToday && (
             <button
               type="button"
               onClick={() => (onJumpToToday ? onJumpToToday() : onSelectDate(todayStr))}
-              className="text-[12px] font-semibold px-2.5 py-1 rounded-full text-[var(--accent)] bg-[var(--accent-soft)] ios-press"
+              className="min-h-[44px] px-3 rounded-full text-caption font-semibold text-[var(--brand)] bg-[var(--accent-soft)] ios-press"
             >
               Today
             </button>
@@ -55,26 +70,28 @@ export const DaySelector: React.FC<DaySelectorProps> = ({
             <button
               type="button"
               onClick={onPreviousWeek}
+              disabled={disablePrevWeek}
               aria-label="Previous week"
-              className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-tertiary)] ios-press"
+              className="min-w-[48px] min-h-[48px] rounded-full flex items-center justify-center text-[var(--label)] hover:bg-[var(--surface-tertiary)] ios-press disabled:opacity-30 disabled:cursor-not-allowed"
             >
-              <ChevronLeft className="w-[18px] h-[18px]" />
+              <ChevronLeft className="w-5 h-5" strokeWidth={1.75} />
             </button>
           )}
           {onNextWeek && (
             <button
               type="button"
               onClick={onNextWeek}
+              disabled={disableNextWeek}
               aria-label="Next week"
-              className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-tertiary)] ios-press"
+              className="min-w-[48px] min-h-[48px] rounded-full flex items-center justify-center text-[var(--label)] hover:bg-[var(--surface-tertiary)] ios-press disabled:opacity-30 disabled:cursor-not-allowed"
             >
-              <ChevronRight className="w-[18px] h-[18px]" />
+              <ChevronRight className="w-5 h-5" strokeWidth={1.75} />
             </button>
           )}
         </div>
       </div>
 
-      <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
+      <div className="grid grid-cols-7 gap-1 sm:gap-1.5" role="group" aria-label="Select day">
         {dates.map((dateStr) => {
           const { dayName, dayNum, isToday } = getDayInfo(dateStr);
           const isSelected = dateStr === selectedDate;
@@ -86,34 +103,40 @@ export const DaySelector: React.FC<DaySelectorProps> = ({
               onClick={() => onSelectDate(dateStr)}
               aria-pressed={isSelected}
               aria-label={`${dayName} ${dayNum}${isToday ? ' (Today)' : ''}`}
-              className={`min-h-[58px] py-2 px-0.5 rounded-[16px] flex flex-col items-center justify-center gap-0.5 select-none transition-all duration-150 ios-press ${
-                isSelected
-                  ? 'bg-[var(--accent)] text-white shadow-[0_2px_10px_rgba(215,25,32,0.28)]'
-                  : 'bg-[var(--surface-primary)] text-[var(--text-primary)] shadow-[var(--shadow-tile)]'
+              className={`min-h-[60px] py-2 px-0.5 rounded-[16px] flex flex-col items-center justify-center gap-0.5 select-none ios-press ${
+                !isSelected && isToday ? 'border-[1.5px] border-[var(--brand)]' : ''
               }`}
+              style={{
+                backgroundColor: isSelected ? 'var(--brand-fill)' : 'var(--surface)',
+                color: isSelected ? '#FFFFFF' : 'var(--label)',
+                boxShadow: isSelected ? undefined : 'var(--shadow-card)',
+              }}
             >
               <span
-                className={`text-[10px] font-medium leading-none ${
-                  isSelected
-                    ? 'text-white/85'
+                className="text-caption leading-none"
+                style={{
+                  color: isSelected
+                    ? 'rgba(255,255,255,0.9)'
                     : isToday
-                    ? 'text-[var(--accent)]'
-                    : 'text-[var(--text-secondary)]'
-                }`}
+                    ? 'var(--brand)'
+                    : 'var(--label-secondary)',
+                }}
               >
-                {dayName}
+                {dayName.slice(0, 3)}
               </span>
-              <span
-                className={`text-[16px] font-semibold leading-tight tabular-nums mt-0.5 ${
-                  !isSelected && isToday ? 'text-[var(--accent)]' : ''
-                }`}
-              >
+              <span className="text-[16px] font-bold leading-tight tabular-nums mt-0.5">
                 {dayNum}
               </span>
               <span
-                className={`w-1 h-1 rounded-full ${
-                  isToday ? (isSelected ? 'bg-white' : 'bg-[var(--accent)]') : 'bg-transparent'
-                }`}
+                className="w-1.5 h-1.5 rounded-full"
+                style={{
+                  backgroundColor: isToday
+                    ? isSelected
+                      ? '#FFFFFF'
+                      : 'var(--brand)'
+                    : 'transparent',
+                }}
+                aria-hidden="true"
               />
             </button>
           );

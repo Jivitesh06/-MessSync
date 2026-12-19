@@ -177,6 +177,19 @@ runCheck('Security 16: ThemeProvider prevents flicker, MorePage reacts to logout
   assert.ok(moreSrc.includes('role="radiogroup"'), 'MorePage must expose accessible Appearance segmented control');
 });
 
+runCheck('Security 17: Redesign checklist P0 trust rules (0-star default, disabled submit, inline errors, capped weeks)', () => {
+  const modalSrc = fs.readFileSync('src/components/student/RatingModal.tsx', 'utf8');
+  assert.ok(modalSrc.includes('useState<number>(0)'), 'RatingModal must start at 0 stars');
+  assert.ok(modalSrc.includes('disabled={!canSubmit}'), 'Submit must be disabled until a star is selected');
+  assert.ok(modalSrc.includes('role="radiogroup"'), 'Stars must expose radiogroup role');
+  const menuSrc = fs.readFileSync('src/pages/MenuPage.tsx', 'utf8');
+  assert.ok(menuSrc.includes('Typical week — not yet confirmed'), 'Unconfirmed future weeks must be badged');
+  const adminSrc = fs.readFileSync('src/pages/AdminPage.tsx', 'utf8');
+  assert.ok(adminSrc.includes('noValidate'), 'Admin login must validate inline');
+  assert.ok(adminSrc.includes('Enter your email'), 'Must show inline empty email error');
+  assert.ok(adminSrc.includes('Enter your password'), 'Must show inline empty password error');
+});
+
 console.log(`\n======================================================`);
 console.log(`Security Audit Results: ${passed}/${total} Security Checks Passed!`);
 console.log(`======================================================\n`);

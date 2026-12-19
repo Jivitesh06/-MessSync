@@ -6,34 +6,59 @@
   :root {
     color-scheme: light;
 
-    /* Apple-inspired Light Mode Palette */
-    --bg-main: #F2F2F7;
-    --surface-primary: #FFFFFF;
-    --surface-secondary: #F7F7FA;
-    --surface-tertiary: #EFEFF4;
-    --text-primary: #1C1C1E;
-    --text-secondary: #8E8E93;
-    --text-tertiary: #AEAEB2;
-    --separator: rgba(60, 60, 67, 0.12);
-    --accent: #D71920;
-    --accent-soft: rgba(215, 25, 32, 0.09);
-    --alt-bg: #FBF6EC;
-    --alt-border: rgba(180, 130, 50, 0.18);
-    --alt-label: #9A6B1E;
-    --tab-bg: rgba(255, 255, 255, 0.84);
-    --tab-border: rgba(60, 60, 67, 0.14);
-    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.03), 0 4px 16px rgba(0, 0, 0, 0.035);
-    --shadow-tile: 0 1px 2px rgba(0, 0, 0, 0.02);
+    /* Semantic Design System — Light Mode (>= 4.5:1 text contrast guaranteed) */
+    --bg: #F2F2F7;
+    --bg-main: var(--bg);
+    --surface: #FFFFFF;
+    --surface-primary: var(--surface);
+    --surface-secondary: #F5F5F8;
+    --surface-tertiary: #E9E9EF;
 
-    /* Typography, Radii, Motion & Safe Area Tokens */
-    --font-system: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, sans-serif;
-    --radius-card: 22px;
+    --label: #1C1C1E;
+    --text-primary: var(--label);
+    --label-secondary: #59595E; /* ~6.9:1 on #FFFFFF, ~6.1:1 on #F2F2F7 */
+    --text-secondary: var(--label-secondary);
+    --label-tertiary: #6C6C72;  /* >= 4.7:1 on #FFFFFF */
+    --text-tertiary: var(--label-tertiary);
+    --separator: rgba(60, 60, 67, 0.14);
+
+    /* Brand vs Error vs Success (strictly separated) */
+    --brand: #D71920;           /* 5.3:1 on #FFFFFF */
+    --brand-fill: #D71920;      /* White text on brand button = 5.3:1 */
+    --accent: var(--brand);
+    --accent-soft: rgba(215, 25, 32, 0.1);
+    --error: #9B1C1C;           /* Distinct darker red, 7.2:1 on #FFFFFF */
+    --error-soft: rgba(155, 28, 28, 0.09);
+    --success: #166534;         /* 7.1:1 on #FFFFFF */
+    --success-soft: rgba(22, 101, 52, 0.1);
+
+    /* Dietary Indicators */
+    --diet-veg: #15803D;
+    --diet-egg: #B45309;
+    --diet-nonveg: #991B1B;
+
+    /* Alternatives Tint */
+    --alt-bg: #FBF6EC;
+    --alt-border: rgba(146, 101, 24, 0.28);
+    --alt-label: #7C5110;       /* ~6.2:1 on #FBF6EC */
+
+    /* Frosted Tab Bar (90% opacity + 24px blur so scrolling content stays unreadable) */
+    --tab-bg: rgba(255, 255, 255, 0.90);
+    --tab-border: rgba(60, 60, 67, 0.16);
+
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 16px rgba(0, 0, 0, 0.035);
+    --shadow-tile: none;
+    --shadow-sheet: 0 -8px 36px rgba(0, 0, 0, 0.14);
+
+    /* Typography, Spacing, Radii, Motion & Safe Areas */
+    --font-system: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", Roboto, "Segoe UI", system-ui, sans-serif;
+    --radius-card: 20px;
     --radius-tile: 16px;
     --radius-control: 12px;
-    --duration-fast: 150ms;
-    --duration-normal: 220ms;
+    --duration-fast: 160ms;
+    --duration-normal: 200ms;
     --duration-sheet: 280ms;
-    --ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
+    --ease-out: cubic-bezier(0.32, 0.72, 0, 1);
 
     --safe-top: env(safe-area-inset-top, 0px);
     --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -41,35 +66,49 @@
     --safe-right: env(safe-area-inset-right, 0px);
   }
 
-  /* Explicit Dark Mode (controlled solely by ThemeProvider via .dark / data-theme="dark") */
   :root.dark,
   :root[data-theme="dark"] {
     color-scheme: dark;
 
-    --bg-main: #000000;
-    --surface-primary: #1C1C1E;
-    --surface-secondary: #2C2C2E;
+    --bg: #000000;
+    --surface: #1C1C1E;
+    --surface-secondary: #262629;
     --surface-tertiary: #3A3A3C;
-    --text-primary: #F5F5F7;
-    --text-secondary: #AEAEB2;
-    --text-tertiary: #8E8E93;
-    --separator: rgba(84, 84, 88, 0.45);
-    --accent: #FF453A;
-    --accent-soft: rgba(255, 69, 58, 0.16);
-    --alt-bg: rgba(255, 214, 10, 0.08);
-    --alt-border: rgba(255, 214, 10, 0.2);
-    --alt-label: #FFD60A;
-    --tab-bg: rgba(28, 28, 30, 0.82);
-    --tab-border: rgba(255, 255, 255, 0.12);
-    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35);
+
+    --label: #F5F5F7;
+    --label-secondary: #B8B8BE; /* ~8.3:1 on #1C1C1E */
+    --label-tertiary: #9E9EA6;  /* ~6.2:1 on #1C1C1E */
+    --separator: rgba(84, 84, 88, 0.55);
+
+    --brand: #FF6B63;           /* >= 5.5:1 on #1C1C1E for text/icons */
+    --brand-fill: #C92A22;      /* White text on brand button = 5.4:1 */
+    --accent-soft: rgba(255, 107, 99, 0.16);
+    --error: #FF8A80;           /* Distinct lighter error red in dark mode, >= 6.8:1 */
+    --error-soft: rgba(255, 138, 128, 0.16);
+    --success: #4ADE80;         /* >= 9.0:1 on #1C1C1E */
+    --success-soft: rgba(74, 222, 128, 0.14);
+
+    --diet-veg: #4ADE80;
+    --diet-egg: #FBBF24;
+    --diet-nonveg: #F87171;
+
+    --alt-bg: rgba(251, 191, 36, 0.10);
+    --alt-border: rgba(251, 191, 36, 0.30);
+    --alt-label: #FCD34D;
+
+    --tab-bg: rgba(28, 28, 30, 0.90);
+    --tab-border: rgba(255, 255, 255, 0.14);
+
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
     --shadow-tile: none;
+    --shadow-sheet: 0 -10px 40px rgba(0, 0, 0, 0.55);
   }
 
   html,
   body {
     font-family: var(--font-system);
-    background-color: var(--bg-main);
-    color: var(--text-primary);
+    background-color: var(--bg);
+    color: var(--label);
     -webkit-tap-highlight-color: transparent;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -86,107 +125,78 @@
     height: 0;
   }
 
-  /* Eliminate ugly yellow browser autofill backgrounds in both Light and Dark themes */
+  /* Visible focus rings for keyboard & assistive tech */
+  :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+
+  /* Theme-matched autofill */
   input:-webkit-autofill,
   input:-webkit-autofill:hover,
   input:-webkit-autofill:focus,
   textarea:-webkit-autofill,
-  textarea:-webkit-autofill:hover,
-  textarea:-webkit-autofill:focus,
-  select:-webkit-autofill,
-  select:-webkit-autofill:hover,
-  select:-webkit-autofill:focus {
-    -webkit-text-fill-color: var(--text-primary) !important;
+  select:-webkit-autofill {
+    -webkit-text-fill-color: var(--label) !important;
     -webkit-box-shadow: 0 0 0 1000px var(--surface-secondary) inset !important;
     box-shadow: 0 0 0 1000px var(--surface-secondary) inset !important;
-    caret-color: var(--text-primary);
+    caret-color: var(--label);
     transition: background-color 9999s ease-out 0s;
   }
 }
 
-/* Unified Dark Theme mapping for all Admin Dashboard sub-views */
+/* Unified Dark Theme mapping for Admin Dashboard sub-views */
 :root.dark .admin-shell .bg-white,
-:root.dark .admin-shell .bg-white\/85 {
-  background-color: var(--surface-primary) !important;
-}
+:root.dark .admin-shell .bg-white\/85 { background-color: var(--surface) !important; }
 :root.dark .admin-shell .bg-slate-50,
 :root.dark .admin-shell .bg-slate-50\/70,
-:root.dark .admin-shell .bg-slate-50\/60 {
-  background-color: var(--surface-secondary) !important;
-}
+:root.dark .admin-shell .bg-slate-50\/60 { background-color: var(--surface-secondary) !important; }
 :root.dark .admin-shell .bg-slate-100,
-:root.dark .admin-shell .bg-slate-100\/80 {
-  background-color: var(--surface-tertiary) !important;
-}
+:root.dark .admin-shell .bg-slate-100\/80 { background-color: var(--surface-tertiary) !important; }
 :root.dark .admin-shell .border-slate-100,
 :root.dark .admin-shell .border-slate-200,
 :root.dark .admin-shell .border-slate-200\/90,
 :root.dark .admin-shell .border-slate-200\/80,
-:root.dark .admin-shell .border-slate-300 {
-  border-color: var(--separator) !important;
-}
+:root.dark .admin-shell .border-slate-300 { border-color: var(--separator) !important; }
 :root.dark .admin-shell .text-slate-900,
-:root.dark .admin-shell .text-slate-800 {
-  color: var(--text-primary) !important;
-}
+:root.dark .admin-shell .text-slate-800 { color: var(--label) !important; }
 :root.dark .admin-shell .text-slate-700,
 :root.dark .admin-shell .text-slate-600,
-:root.dark .admin-shell .text-slate-500 {
-  color: var(--text-secondary) !important;
-}
+:root.dark .admin-shell .text-slate-500 { color: var(--label-secondary) !important; }
 :root.dark .admin-shell input,
 :root.dark .admin-shell select,
 :root.dark .admin-shell textarea {
   background-color: var(--surface-secondary);
-  color: var(--text-primary);
+  color: var(--label);
   border-color: var(--separator);
 }
 :root.dark .admin-shell .bg-emerald-50,
-:root.dark .admin-shell .bg-emerald-50\/70 {
-  background-color: rgba(16, 185, 129, 0.12) !important;
-}
-:root.dark .admin-shell .border-emerald-200 {
-  border-color: rgba(16, 185, 129, 0.3) !important;
-}
+:root.dark .admin-shell .bg-emerald-50\/70 { background-color: var(--success-soft) !important; }
+:root.dark .admin-shell .border-emerald-200 { border-color: rgba(74, 222, 128, 0.3) !important; }
 :root.dark .admin-shell .text-emerald-800,
-:root.dark .admin-shell .text-emerald-700 {
-  color: #6ee7b7 !important;
-}
+:root.dark .admin-shell .text-emerald-700 { color: var(--success) !important; }
 :root.dark .admin-shell .bg-amber-50,
 :root.dark .admin-shell .bg-amber-50\/70,
 :root.dark .admin-shell .bg-amber-50\/60,
-:root.dark .admin-shell .bg-amber-50\/30 {
-  background-color: rgba(245, 158, 11, 0.12) !important;
-}
+:root.dark .admin-shell .bg-amber-50\/30 { background-color: var(--alt-bg) !important; }
 :root.dark .admin-shell .border-amber-200,
-:root.dark .admin-shell .border-amber-300 {
-  border-color: rgba(245, 158, 11, 0.3) !important;
-}
+:root.dark .admin-shell .border-amber-300 { border-color: var(--alt-border) !important; }
 :root.dark .admin-shell .text-amber-900,
 :root.dark .admin-shell .text-amber-800,
-:root.dark .admin-shell .text-amber-700 {
-  color: #fcd34d !important;
-}
+:root.dark .admin-shell .text-amber-700 { color: var(--alt-label) !important; }
 :root.dark .admin-shell .bg-red-50,
-:root.dark .admin-shell .bg-red-50\/50 {
-  background-color: rgba(239, 68, 68, 0.14) !important;
-}
-:root.dark .admin-shell .border-red-200 {
-  border-color: rgba(239, 68, 68, 0.32) !important;
-}
+:root.dark .admin-shell .bg-red-50\/50 { background-color: var(--error-soft) !important; }
+:root.dark .admin-shell .border-red-200 { border-color: rgba(255, 138, 128, 0.35) !important; }
 :root.dark .admin-shell .text-red-800,
-:root.dark .admin-shell .text-red-700 {
-  color: #fca5a5 !important;
-}
+:root.dark .admin-shell .text-red-700 { color: var(--error) !important; }
 
-/* Cross-browser hidden scrollbar while preserving native momentum scrolling */
+/* Cross-browser hidden scrollbar preserving native momentum scrolling */
 .scroll-container,
 .no-scrollbar {
   scrollbar-width: none;
   -ms-overflow-style: none;
   -webkit-overflow-scrolling: touch;
 }
-
 .scroll-container::-webkit-scrollbar,
 .no-scrollbar::-webkit-scrollbar {
   display: none;
@@ -194,79 +204,62 @@
   height: 0;
 }
 
-/* Safe area helpers */
-.pt-safe {
-  padding-top: max(1rem, env(safe-area-inset-top));
-}
-
-.pb-safe {
-  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
-}
-
 .pb-tab-bar {
-  padding-bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(5.75rem + env(safe-area-inset-bottom, 0px));
 }
 
-/* Native iOS press feedback */
-.active-press,
-.ios-press {
-  transition: transform var(--duration-fast) var(--ease-ios),
+/* Native press feedback */
+.ios-press,
+.active-press {
+  transition: transform var(--duration-fast) var(--ease-out),
     opacity var(--duration-fast) ease,
     background-color var(--duration-fast) ease;
 }
-
-.active-press:active,
-.ios-press:active {
+.ios-press:active,
+.active-press:active {
   transform: scale(0.97);
-  opacity: 0.92;
+  opacity: 0.9;
 }
 
-/* Subtle view transitions */
-@keyframes iosFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+/* Skeleton shimmer */
+@keyframes skeletonPulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 0.95; }
+}
+.skeleton-block {
+  background-color: var(--surface-tertiary);
+  animation: skeletonPulse 1.4s ease-in-out infinite;
 }
 
-@keyframes iosBackdropIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
+/* Tab cross-fade (no slide; backwards fill leaves zero transform on wrapper) */
+@keyframes tabCrossFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
-
-@keyframes iosSheetUp {
-  from {
-    opacity: 0.6;
-    transform: translateY(28px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 .ios-fade-in {
-  animation: iosFadeIn var(--duration-normal) var(--ease-ios) backwards;
+  animation: tabCrossFade 180ms ease-out backwards;
 }
 
+/* Sheet entry / backdrop */
+@keyframes sheetBackdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes sheetSlideUp {
+  from { opacity: 0.7; transform: translateY(36px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 .ios-backdrop-in {
-  animation: iosBackdropIn 180ms ease-out both;
+  animation: sheetBackdropIn 220ms ease-out backwards;
 }
-
 .ios-sheet-up {
-  animation: iosSheetUp var(--duration-sheet) var(--ease-ios) both;
+  animation: sheetSlideUp var(--duration-sheet) var(--ease-out) backwards;
 }
 
-/* Respect user motion preferences */
 @media (prefers-reduced-motion: reduce) {
+  .ios-sheet-up {
+    animation: sheetBackdropIn 180ms ease-out backwards !important;
+  }
   *,
   *::before,
   *::after {

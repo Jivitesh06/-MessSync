@@ -14,8 +14,8 @@ export default defineConfig({
         name: 'MessSync — Chitkara Mess Menu',
         short_name: 'MessSync',
         description: 'Your mess menu. Always in sync. Live Chitkara University mess menu with ratings and offline access.',
-        theme_color: '#E31B23',
-        background_color: '#FFFFFF',
+        theme_color: '#F2F2F7',
+        background_color: '#F2F2F7',
         display: 'standalone',
         orientation: 'portrait',
         scope: '/',
@@ -36,7 +36,7 @@ export default defineConfig({
         ]
       },
       workbox: {
-        cacheId: 'messsync-v11',
+        cacheId: 'messsync-v12',
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,

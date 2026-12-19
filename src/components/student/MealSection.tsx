@@ -10,23 +10,25 @@ import {
 } from '@/utils/dateUtils';
 import { ratingService } from '@/services/ratingService';
 import { FoodGrid } from './FoodGrid';
-import { Star, ChevronDown, ChevronUp } from 'lucide-react';
+import { FractionalStars } from '@/components/common/FractionalStars';
+import { ChevronDown, ChevronUp, Clock, Star } from 'lucide-react';
 
 interface MealSectionProps {
   meal: MealOccurrence;
   now?: Date;
   liveAggregate?: RatingAggregate | null;
-  onRateClick: (meal: MealOccurrence) => void;
+  onRateClick: (meal: MealOccurrence, triggerEl?: HTMLElement | null) => void;
   variant?: 'primary' | 'upcoming' | 'standard';
   showDate?: boolean;
   dateLabel?: string;
+  scopeLabel?: 'Today' | 'This week' | 'All time' | string;
   ratingRefreshKey?: number;
 }
 
 /**
- * Apple-inspired meal section built on FoodGrid tiles.
- * Borderless elevated surface, clear typographic hierarchy, calm status text,
- * single rating action when eligible, and progressive disclosure for comments.
+ * Clean meal card adhering to the unified MessSync type scale,
+ * >= 48dp hit targets, high-contrast metadata (>= 4.5:1),
+ * fractional star fills, explicit score scope label, and dietary marks.
  */
 export const MealSection: React.FC<MealSectionProps> = ({
   meal,
@@ -36,6 +38,7 @@ export const MealSection: React.FC<MealSectionProps> = ({
   variant = 'standard',
   showDate = false,
   dateLabel,
+  scopeLabel = 'Today',
   ratingRefreshKey = 0,
 }) => {
   const [hasRated, setHasRated] = useState<boolean>(false);
@@ -81,42 +84,42 @@ export const MealSection: React.FC<MealSectionProps> = ({
       : null;
 
   return (
-    <article
-      className={`min-w-0 bg-[var(--surface-primary)] shadow-[var(--shadow-card)] ${
-        isPrimary ? 'rounded-[24px] p-4 sm:p-5' : 'rounded-[20px] p-4 sm:p-5'
-      }`}
-    >
+    <article className="min-w-0 bg-[var(--surface)] rounded-[20px] p-4 sm:p-5 shadow-[var(--shadow-card)]">
       {/* Header */}
       <header className={`${isPrimary ? 'mb-4' : 'mb-3.5'}`}>
         {showDate && (
-          <p className="text-[13px] font-medium text-[var(--text-secondary)] mb-1">
+          <p className="text-meta text-[var(--label-secondary)] mb-1">
             {dateLabel || formatFriendlyDate(meal.date)}
           </p>
         )}
 
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start justify-between gap-3 flex-wrap">
           <div className="min-w-0">
             <h2
               className={`${
-                isPrimary
-                  ? 'text-[30px] sm:text-[34px] leading-[1.08]'
-                  : 'text-[21px] sm:text-[23px] leading-[1.15]'
-              } font-bold text-[var(--text-primary)] tracking-[-0.025em]`}
+                isPrimary ? 'text-title' : 'text-headline'
+              } text-[var(--label)]`}
             >
               {meal.name}
             </h2>
-            <p className="text-[14px] text-[var(--text-secondary)] mt-1 tabular-nums">
+            <p className="text-meta text-[var(--label-secondary)] mt-1 tabular-nums">
               {formatTime12h(meal.startTime)} – {formatTime12h(meal.endTime)}
             </p>
           </div>
 
           {contextualLabel && (
             <span
-              className={`text-[12px] font-semibold px-2.5 py-1 rounded-full shrink-0 mt-0.5 ${
-                statusInfo.status === 'serving_now'
-                  ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-400'
-                  : 'bg-amber-500/12 text-amber-800 dark:text-amber-300'
-              }`}
+              className="text-caption font-semibold px-2.5 py-1 rounded-full shrink-0 mt-0.5 tabular-nums"
+              style={{
+                backgroundColor:
+                  statusInfo.status === 'serving_now'
+                    ? 'var(--success-soft)'
+                    : 'var(--accent-soft)',
+                color:
+                  statusInfo.status === 'serving_now'
+                    ? 'var(--success)'
+                    : 'var(--brand)',
+              }}
             >
               {contextualLabel}
             </span>
@@ -124,41 +127,39 @@ export const MealSection: React.FC<MealSectionProps> = ({
         </div>
       </header>
 
-      {/* Food Tiles Grid */}
+      {/* Consistent Icon + Dietary Mark Food Tiles */}
       <FoodGrid dishes={meal.dishes} isToday={statusInfo.isToday} />
 
-      {/* Calm Footer */}
-      <footer
-        className={`${
-          isPrimary ? 'mt-4 pt-3.5' : 'mt-3.5 pt-3'
-        } border-t border-[var(--separator)] flex items-center justify-between gap-3`}
-      >
+      {/* Footer: Score + Scope + Single >= 48dp Action */}
+      <footer className="mt-4 pt-3 border-t border-[var(--separator)] flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2 min-w-0">
           {ratingCount > 0 ? (
             <button
               type="button"
               onClick={toggleFeedback}
-              className="inline-flex items-center gap-1.5 text-[14px] text-[var(--text-primary)] ios-press"
+              className="inline-flex items-center gap-2 min-h-[44px] -my-2 py-2 text-meta text-[var(--label)] ios-press"
               aria-expanded={showFeedback}
+              aria-label={`Average ${ratingAvg.toFixed(1)} out of 5 from ${ratingCount} ${ratingCount === 1 ? 'rating' : 'ratings'} (${scopeLabel}). Toggle comments.`}
             >
-              <Star className="w-4 h-4 fill-amber-400 text-amber-400 shrink-0" />
+              <FractionalStars value={ratingAvg} size={15} />
               <span className="font-semibold tabular-nums">{ratingAvg.toFixed(1)}</span>
-              <span className="text-[13px] text-[var(--text-secondary)] tabular-nums">
-                ({ratingCount})
+              <span className="text-[var(--label-secondary)] tabular-nums">
+                · {ratingCount} {ratingCount === 1 ? 'rating' : 'ratings'} ({scopeLabel})
               </span>
               {showFeedback ? (
-                <ChevronUp className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
+                <ChevronUp className="w-4 h-4 text-[var(--label-secondary)]" strokeWidth={1.75} />
               ) : (
-                <ChevronDown className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
+                <ChevronDown className="w-4 h-4 text-[var(--label-secondary)]" strokeWidth={1.75} />
               )}
             </button>
           ) : eligibility.eligible ? (
-            <span className="text-[13px] text-[var(--text-secondary)]">
+            <span className="text-meta text-[var(--label-secondary)]">
               No ratings yet
             </span>
           ) : (
-            <span className="text-[13px] text-[var(--text-secondary)]">
-              Rating opens at {formatTime12h(meal.startTime)}
+            <span className="inline-flex items-center gap-1.5 text-meta text-[var(--label-secondary)]">
+              <Clock className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              <span>Rating opens at {formatTime12h(meal.startTime)}</span>
             </span>
           )}
         </div>
@@ -166,17 +167,19 @@ export const MealSection: React.FC<MealSectionProps> = ({
         {eligibility.eligible && (
           <button
             type="button"
-            onClick={() => onRateClick(meal)}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-[13px] font-semibold ios-press shrink-0 ${
-              hasRated
-                ? 'bg-[var(--surface-secondary)] text-[var(--text-primary)]'
-                : 'bg-[var(--accent)] text-white'
-            }`}
+            onClick={(e) => onRateClick(meal, e.currentTarget)}
+            className="inline-flex items-center justify-center gap-1.5 min-h-[48px] px-5 rounded-full text-meta font-semibold ios-press shrink-0"
+            style={{
+              backgroundColor: hasRated ? 'var(--surface-secondary)' : 'var(--brand-fill)',
+              color: hasRated ? 'var(--label)' : '#FFFFFF',
+            }}
           >
             <Star
-              className={`w-3.5 h-3.5 ${
-                hasRated ? 'fill-amber-400 text-amber-400' : 'fill-white text-white'
-              }`}
+              className="w-4 h-4 shrink-0"
+              strokeWidth={1.8}
+              fill={hasRated ? '#F59E0B' : 'none'}
+              color={hasRated ? '#F59E0B' : '#FFFFFF'}
+              aria-hidden="true"
             />
             <span>{hasRated ? 'Edit rating' : 'Rate meal'}</span>
           </button>
@@ -187,32 +190,28 @@ export const MealSection: React.FC<MealSectionProps> = ({
       {showFeedback && ratingCount > 0 && (
         <div className="mt-3 pt-3 border-t border-[var(--separator)] space-y-2 ios-fade-in">
           {loadingReviews ? (
-            <p className="text-[13px] text-[var(--text-secondary)] py-1">Loading feedback...</p>
+            <p className="text-meta text-[var(--label-secondary)] py-1">Loading feedback…</p>
           ) : reviews.length === 0 ? (
-            <p className="text-[13px] text-[var(--text-secondary)] py-1">No written feedback yet.</p>
+            <p className="text-meta text-[var(--label-secondary)] py-1">No written feedback yet.</p>
           ) : (
             reviews.map((r) => (
               <div
                 key={r.id}
-                className="rounded-[14px] bg-[var(--surface-secondary)] p-3 space-y-1"
+                className="rounded-[14px] bg-[var(--surface-secondary)] p-3.5 space-y-1.5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-0.5">
-                    {Array.from({ length: r.rating }).map((_, i) => (
-                      <Star key={i} className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                    ))}
-                  </div>
-                  <span className="text-[11px] text-[var(--text-secondary)]">
+                  <FractionalStars value={r.rating} size={14} />
+                  <span className="text-caption text-[var(--label-secondary)]">
                     {formatRatingDate(r.createdAt)}
                   </span>
                 </div>
                 {r.comment && (
-                  <p className="text-[14px] text-[var(--text-primary)] leading-relaxed">
+                  <p className="text-meta font-normal text-[var(--label)] leading-relaxed">
                     {r.comment}
                   </p>
                 )}
                 {Array.isArray(r.tags) && r.tags.length > 0 && (
-                  <p className="text-[12px] text-[var(--text-secondary)]">
+                  <p className="text-caption text-[var(--label-secondary)]">
                     {r.tags.map((t) => FEEDBACK_TAG_LABELS[t] || t).join(' · ')}
                   </p>
                 )}

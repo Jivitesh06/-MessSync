@@ -30,6 +30,11 @@ import { getOrCreateDeviceId } from '@/utils/deviceId';
 
 type AggregateListener = (agg: RatingAggregate) => void;
 const localAggregateListeners = new Map<string, Set<AggregateListener>>();
+const anyRatingChangedListeners = new Set<() => void>();
+
+function notifyAnyRatingChanged() {
+  anyRatingChangedListeners.forEach((fn) => fn());
+}
 
 // In-flight submission lock prevents rapid double-taps / concurrent duplicates per meal
 const inFlightSubmissions = new Set<string>();
@@ -495,6 +500,7 @@ export const ratingService = {
 
       await idbStorage.saveRatingAggregate(updatedAggregate);
       notifyLocalAggListeners(normalizedMealId, updatedAggregate);
+      notifyAnyRatingChanged();
 
       return {
         success: true,
@@ -613,6 +619,13 @@ export const ratingService = {
       }
     }
     return syncedCount;
+  },
+
+  onAnyRatingChanged(listener: () => void): () => void {
+    anyRatingChangedListeners.add(listener);
+    return () => {
+      anyRatingChangedListeners.delete(listener);
+    };
   },
 
   getDefaultAggregate(

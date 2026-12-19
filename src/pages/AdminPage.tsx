@@ -21,6 +21,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Eye,
+  EyeOff,
   Clock,
   Loader2,
 } from 'lucide-react';
@@ -89,6 +90,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
+  const [showPassword, setShowPassword] = useState<boolean>(false);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const [loginError, setLoginError] = useState<string | null>(null);
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const [resetMessage, setResetMessage] = useState<string | null>(null);
@@ -107,15 +111,35 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsLoggingIn(true);
     setLoginError(null);
     setResetMessage(null);
+    setEmailError(null);
+    setPasswordError(null);
 
+    let hasErr = false;
+    if (!email.trim()) {
+      setEmailError('Enter your email');
+      hasErr = true;
+    }
+    if (!password) {
+      setPasswordError('Enter your password');
+      hasErr = true;
+    }
+    if (hasErr) return;
+
+    setIsLoggingIn(true);
     try {
       await authService.loginAdmin(email, password);
       setIsLoggingIn(false);
     } catch (err: any) {
-      setLoginError(err.message || 'Login failed');
+      // Keep email, clear ONLY password on failure
+      setPassword('');
+      const msg = err?.message || 'Email or password is incorrect';
+      setLoginError(
+        msg.toLowerCase().includes('invalid email or password')
+          ? 'Email or password is incorrect'
+          : msg
+      );
       setIsLoggingIn(false);
     }
   };
@@ -123,6 +147,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const handlePasswordReset = async () => {
     setLoginError(null);
     setResetMessage(null);
+    setEmailError(null);
+    if (!email.trim()) {
+      setEmailError('Enter your email');
+      return;
+    }
     try {
       await authService.sendPasswordReset(email);
       setResetMessage(
@@ -245,96 +274,153 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   if (!currentUser || currentUser.role !== 'admin') {
     return (
       <div className="min-h-[82dvh] flex items-center justify-center py-6">
-        <div className="w-full max-w-md bg-[var(--surface-primary)] rounded-[26px] p-6 sm:p-8 shadow-[var(--shadow-card)] border border-[var(--separator)] space-y-6">
-          <div className="text-center space-y-2">
-            <div className="w-12 h-12 rounded-2xl bg-[var(--accent)] text-white flex items-center justify-center mx-auto">
-              <ShieldCheck className="w-6 h-6" />
+        <div className="w-full max-w-md bg-[var(--surface)] rounded-[24px] p-6 sm:p-8 shadow-[var(--shadow-card)] border border-[var(--separator)] space-y-6">
+          <div className="text-center space-y-2.5">
+            <div className="inline-flex items-center gap-2.5 justify-center">
+              <span
+                className="w-10 h-10 rounded-[12px] flex items-center justify-center text-white font-bold text-headline"
+                style={{ backgroundColor: 'var(--brand-fill)' }}
+                aria-hidden="true"
+              >
+                M
+              </span>
+              <span className="text-headline text-[var(--label)]">MessSync</span>
             </div>
-            <h2 className="text-[24px] font-bold text-[var(--text-primary)] tracking-[-0.025em]">
-              Administrator Login
-            </h2>
-            <p className="text-[13px] text-[var(--text-secondary)]">
+            <h2 className="text-title text-[var(--label)]">Administrator Login</h2>
+            <p className="text-meta text-[var(--label-secondary)]">
               Authorized administrators only.
             </p>
           </div>
 
           {loginError && (
-            <div className="p-3.5 rounded-[14px] bg-red-500/10 border border-red-500/20 text-[var(--accent)] text-[13px] flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
+            <div
+              role="alert"
+              className="p-3.5 rounded-[14px] text-meta flex items-center gap-2"
+              style={{ backgroundColor: 'var(--error-soft)', color: 'var(--error)' }}
+            >
+              <AlertCircle className="w-5 h-5 shrink-0" strokeWidth={1.75} />
               <span>{loginError}</span>
             </div>
           )}
 
           {resetMessage && (
-            <div className="p-3.5 rounded-[14px] bg-emerald-500/12 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-[13px] flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <div
+              role="status"
+              className="p-3.5 rounded-[14px] text-meta flex items-center gap-2"
+              style={{ backgroundColor: 'var(--success-soft)', color: 'var(--success)' }}
+            >
+              <CheckCircle2 className="w-5 h-5 shrink-0" strokeWidth={1.75} />
               <span>{resetMessage}</span>
             </div>
           )}
 
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div>
+          <form onSubmit={handleLogin} noValidate className="space-y-4">
+            <div className="space-y-1.5">
               <label
                 htmlFor="admin-email"
-                className="text-[12px] font-semibold uppercase tracking-[0.04em] text-[var(--text-secondary)] block mb-1.5"
+                className="text-caption font-semibold uppercase tracking-[0.04em] text-[var(--label-secondary)] block"
               >
                 Email
               </label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-[var(--text-secondary)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Mail className="w-4 h-4 text-[var(--label-secondary)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" strokeWidth={1.75} />
                 <input
                   id="admin-email"
                   type="email"
                   autoComplete="email"
-                  required
+                  inputMode="email"
+                  aria-invalid={Boolean(emailError)}
+                  aria-describedby={emailError ? 'admin-email-error' : undefined}
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (emailError) setEmailError(null);
+                  }}
                   placeholder="Enter admin email"
-                  className="w-full h-11 pl-10 pr-3.5 rounded-[13px] bg-[var(--surface-secondary)] border border-[var(--separator)] text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-hidden focus:ring-2 focus:ring-[var(--accent)]/40 focus:border-[var(--accent)]"
+                  className="w-full min-h-[48px] pl-10 pr-3.5 rounded-[13px] bg-[var(--surface-secondary)] border border-[var(--separator)] text-body font-normal text-[var(--label)] placeholder:text-[var(--label-secondary)]"
                 />
               </div>
+              {emailError && (
+                <p
+                  id="admin-email-error"
+                  role="alert"
+                  className="inline-flex items-center gap-1.5 text-caption font-medium pt-0.5"
+                  style={{ color: 'var(--error)' }}
+                >
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                  <span>{emailError}</span>
+                </p>
+              )}
             </div>
 
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor="admin-password"
-                  className="text-[12px] font-semibold uppercase tracking-[0.04em] text-[var(--text-secondary)]"
+                  className="text-caption font-semibold uppercase tracking-[0.04em] text-[var(--label-secondary)]"
                 >
                   Password
                 </label>
                 <button
                   type="button"
                   onClick={handlePasswordReset}
-                  className="text-[12px] font-medium text-[var(--accent)] hover:underline"
+                  className="min-h-[44px] px-1 text-caption font-semibold text-[var(--brand)] hover:underline"
                 >
                   Forgot password?
                 </button>
               </div>
               <div className="relative">
-                <Lock className="w-4 h-4 text-[var(--text-secondary)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Lock className="w-4 h-4 text-[var(--label-secondary)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" strokeWidth={1.75} />
                 <input
                   id="admin-password"
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
-                  required
+                  aria-invalid={Boolean(passwordError)}
+                  aria-describedby={passwordError ? 'admin-password-error' : undefined}
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full h-11 pl-10 pr-3.5 rounded-[13px] bg-[var(--surface-secondary)] border border-[var(--separator)] text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-hidden focus:ring-2 focus:ring-[var(--accent)]/40 focus:border-[var(--accent)]"
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (passwordError) setPasswordError(null);
+                  }}
+                  placeholder="Enter password"
+                  className="w-full min-h-[48px] pl-10 pr-12 rounded-[13px] bg-[var(--surface-secondary)] border border-[var(--separator)] text-body font-normal text-[var(--label)] placeholder:text-[var(--label-secondary)]"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-0.5 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-[10px] text-[var(--label-secondary)] hover:text-[var(--label)]"
+                >
+                  {showPassword ? (
+                    <EyeOff className="w-4 h-4" strokeWidth={1.75} />
+                  ) : (
+                    <Eye className="w-4 h-4" strokeWidth={1.75} />
+                  )}
+                </button>
               </div>
+              {passwordError && (
+                <p
+                  id="admin-password-error"
+                  role="alert"
+                  className="inline-flex items-center gap-1.5 text-caption font-medium pt-0.5"
+                  style={{ color: 'var(--error)' }}
+                >
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                  <span>{passwordError}</span>
+                </p>
+              )}
             </div>
 
             <button
               type="submit"
               disabled={isLoggingIn}
-              className="w-full h-12 rounded-[14px] bg-[var(--accent)] text-white font-semibold text-[15px] flex items-center justify-center gap-2 ios-press disabled:opacity-60"
+              className="w-full min-h-[50px] rounded-[14px] text-white font-semibold text-body flex items-center justify-center gap-2 ios-press disabled:opacity-60"
+              style={{ backgroundColor: 'var(--brand-fill)' }}
             >
               {isLoggingIn ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Signing in...</span>
+                  <span>Signing in…</span>
                 </>
               ) : (
                 <span>Sign In</span>
@@ -346,7 +432,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             <button
               type="button"
               onClick={onExitToStudent}
-              className="text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors ios-press"
+              className="min-h-[44px] px-4 text-meta text-[var(--label-secondary)] hover:text-[var(--label)] transition-colors ios-press"
             >
               ← Return to Student Menu
             </button>
