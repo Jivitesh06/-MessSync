@@ -4,14 +4,33 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/icons/logo.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+    <meta id="app-theme-color" name="theme-color" content="#F2F2F7" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta id="app-ios-status-bar" name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="MessSync" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <meta name="description" content="Your mess menu. Always in sync. Live Chitkara University mess menu with ratings and offline access." />
     <title>MessSync — Chitkara Mess Menu</title>
+    <script>
+      (function () {
+        try {
+          var pref = localStorage.getItem('messsync_theme');
+          if (pref !== 'light' && pref !== 'dark' && pref !== 'system') {
+            pref = 'system';
+          }
+          var systemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var resolved = pref === 'system' ? (systemDark ? 'dark' : 'light') : pref;
+          var root = document.documentElement;
+          root.dataset.theme = resolved;
+          root.classList.toggle('dark', resolved === 'dark');
+          root.style.colorScheme = resolved;
+          var meta = document.getElementById('app-theme-color');
+          if (meta) meta.setAttribute('content', resolved === 'dark' ? '#000000' : '#F2F2F7');
+          var iosBar = document.getElementById('app-ios-status-bar');
+          if (iosBar) iosBar.setAttribute('content', resolved === 'dark' ? 'black-translucent' : 'default');
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body class="antialiased min-h-[100dvh]">
     <div id="root"></div>

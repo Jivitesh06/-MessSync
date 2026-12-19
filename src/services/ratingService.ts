@@ -17,7 +17,7 @@ import {
   Unsubscribe,
 } from 'firebase/firestore';
 import { onAuthStateChanged, signInAnonymously } from 'firebase/auth';
-import { auth, db, isFirebaseConfigured } from './firebase';
+import { auth, db, adminDb, isFirebaseConfigured } from './firebase';
 import { idbStorage } from './idbStorage';
 import {
   RatingAggregate,
@@ -538,7 +538,8 @@ export const ratingService = {
     mealId: string,
     includeModerated: boolean = false
   ): Promise<RatingRecord[]> {
-    if (!db || !isFirebaseConfigured()) return [];
+    const targetDb = includeModerated ? adminDb || db : db;
+    if (!targetDb || !isFirebaseConfigured()) return [];
 
     try {
       const constraints = includeModerated
@@ -549,7 +550,7 @@ export const ratingService = {
             orderBy('createdAt', 'desc'),
             limit(20),
           ];
-      const q = query(collection(db, 'ratings'), ...constraints);
+      const q = query(collection(targetDb, 'ratings'), ...constraints);
       const snap = await getDocs(q);
       return snap.docs.map((d) => d.data() as RatingRecord);
     } catch (err) {
@@ -566,14 +567,15 @@ export const ratingService = {
     status: 'published' | 'hidden' | 'flagged',
     adminEmail: string
   ): Promise<void> {
-    if (!db || !isFirebaseConfigured()) {
+    const privilegedDb = adminDb || db;
+    if (!privilegedDb || !isFirebaseConfigured()) {
       throw new Error('Firebase is not configured.');
     }
 
-    const ref = doc(db, 'ratings', reviewId);
+    const ref = doc(privilegedDb, 'ratings', reviewId);
     await setDoc(ref, { status, isModerated: true }, { merge: true });
 
-    await setDoc(doc(collection(db, 'auditLogs')), {
+    await setDoc(doc(collection(privilegedDb, 'auditLogs')), {
       action: 'moderate_review',
       performedBy: adminEmail,
       timestamp: new Date().toISOString(),

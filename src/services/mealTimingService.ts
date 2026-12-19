@@ -1,5 +1,5 @@
 import { doc, getDoc, setDoc, addDoc, collection, onSnapshot, Unsubscribe } from 'firebase/firestore';
-import { db, isFirebaseConfigured } from './firebase';
+import { db, adminDb, isFirebaseConfigured } from './firebase';
 import {
   MealTimingsConfig,
   DEFAULT_CHITKARA_TIMINGS,
@@ -225,10 +225,11 @@ export const mealTimingService = {
       updatedBy: adminEmail,
     };
 
-    if (db && isFirebaseConfigured()) {
+    const privilegedDb = adminDb || db;
+    if (privilegedDb && isFirebaseConfigured()) {
       try {
-        await setDoc(doc(db, 'appConfig', 'mealTimings'), payload);
-        await addDoc(collection(db, 'auditLogs'), {
+        await setDoc(doc(privilegedDb, 'appConfig', 'mealTimings'), payload);
+        await addDoc(collection(privilegedDb, 'auditLogs'), {
           action: 'update_timings',
           performedBy: adminEmail,
           timestamp: nowIso,

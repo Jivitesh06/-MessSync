@@ -41,14 +41,24 @@ export const App: React.FC = () => {
 
   const syncState = useSyncStatus();
 
-  const navigateTab = useCallback((tab: AppRoute) => {
+  const navigateTab = useCallback((tab: AppRoute, options?: { replace?: boolean }) => {
     setActiveTabState(tab);
     const desired = tab === 'home' ? '#today' : `#${tab}`;
-    if (window.location.hash !== desired) {
+    if (options?.replace) {
+      window.history.replaceState(null, '', desired);
+    } else if (window.location.hash !== desired) {
       window.history.pushState(null, '', desired);
     }
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, []);
+
+  const handleAdminLoggedOut = useCallback(() => {
+    navigateTab('home', { replace: true });
+    // Refresh active menu view seamlessly without requiring page reload
+    menuService.getWeekMenu(targetDate).then((menu) => {
+      setWeekMenu(menu);
+    });
+  }, [navigateTab, targetDate]);
 
   useEffect(() => {
     const onHashOrPop = () => {
@@ -179,11 +189,13 @@ export const App: React.FC = () => {
               liveAggregates={liveAggregates}
               onMenuUpdated={(updated) => setWeekMenu(updated)}
               onExitToStudent={() => navigateTab('home')}
+              onLoggedOut={handleAdminLoggedOut}
             />
           ) : activeTab === 'more' ? (
             <MorePage
               onOpenAdminLogin={() => navigateTab('admin')}
               onNavigateToAdmin={() => navigateTab('admin')}
+              onLoggedOut={handleAdminLoggedOut}
             />
           ) : activeTab === 'ratings' ? (
             <RatingsPage />

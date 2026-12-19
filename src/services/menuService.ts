@@ -12,7 +12,7 @@ import {
   addDoc,
   Unsubscribe,
 } from 'firebase/firestore';
-import { db, isFirebaseConfigured } from './firebase';
+import { db, adminDb, isFirebaseConfigured } from './firebase';
 import { idbStorage } from './idbStorage';
 import { WeekMenu, MenuDraft, MenuVersion, RecurringMenuTemplate } from '@/types/menu';
 import {
@@ -209,11 +209,12 @@ export const menuService = {
       publishedBy: adminEmail,
     });
 
-    if (db && isFirebaseConfigured()) {
-      const weekRef = doc(db, 'menuWeeks', publishedMenu.id);
+    const privilegedDb = adminDb || db;
+    if (privilegedDb && isFirebaseConfigured()) {
+      const weekRef = doc(privilegedDb, 'menuWeeks', publishedMenu.id);
       await setDoc(weekRef, publishedMenu);
 
-      const versionRef = doc(db, 'menuVersions', `${publishedMenu.id}-v${newVersion}`);
+      const versionRef = doc(privilegedDb, 'menuVersions', `${publishedMenu.id}-v${newVersion}`);
       const versionRecord: MenuVersion = {
         id: `${publishedMenu.id}-v${newVersion}`,
         weekId: publishedMenu.id,
@@ -225,7 +226,7 @@ export const menuService = {
       };
       await setDoc(versionRef, versionRecord);
 
-      await addDoc(collection(db, 'auditLogs'), {
+      await addDoc(collection(privilegedDb, 'auditLogs'), {
         action: 'publish_menu',
         performedBy: adminEmail,
         timestamp: nowIso,
@@ -251,8 +252,9 @@ export const menuService = {
     const nowIso = new Date().toISOString();
     let nextVersion = 1;
 
-    if (db && isFirebaseConfigured()) {
-      const existingSnap = await getDoc(doc(db, 'appConfig', 'recurringMenu'));
+    const privilegedDb = adminDb || db;
+    if (privilegedDb && isFirebaseConfigured()) {
+      const existingSnap = await getDoc(doc(privilegedDb, 'appConfig', 'recurringMenu'));
       if (existingSnap.exists()) {
         nextVersion = ((existingSnap.data() as RecurringMenuTemplate).version || 0) + 1;
       }
@@ -268,7 +270,7 @@ export const menuService = {
         days: extractRecurringDaysFromWeekMenu(weekMenu),
       };
 
-      await setDoc(doc(db, 'appConfig', 'recurringMenu'), template);
+      await setDoc(doc(privilegedDb, 'appConfig', 'recurringMenu'), template);
 
       const materialized = materializeWeekFromRecurringTemplate(
         template,
@@ -276,7 +278,7 @@ export const menuService = {
         mealTimingService.getCurrentTimings()
       );
 
-      await setDoc(doc(db, 'menuVersions', `recurringMenu-v${nextVersion}`), {
+      await setDoc(doc(privilegedDb, 'menuVersions', `recurringMenu-v${nextVersion}`), {
         id: `recurringMenu-v${nextVersion}`,
         weekId: 'recurringMenu',
         version: nextVersion,
@@ -286,7 +288,7 @@ export const menuService = {
         changeSummary,
       });
 
-      await addDoc(collection(db, 'auditLogs'), {
+      await addDoc(collection(privilegedDb, 'auditLogs'), {
         action: 'publish_recurring_menu',
         performedBy: adminEmail,
         timestamp: nowIso,
@@ -312,8 +314,9 @@ export const menuService = {
       updatedAt: new Date().toISOString(),
     };
 
-    if (db && isFirebaseConfigured()) {
-      const draftRef = doc(db, 'menuDrafts', draft.id);
+    const privilegedDb = adminDb || db;
+    if (privilegedDb && isFirebaseConfigured()) {
+      const draftRef = doc(privilegedDb, 'menuDrafts', draft.id);
       await setDoc(draftRef, draftWithTs);
     }
 
@@ -329,8 +332,9 @@ export const menuService = {
    * Fetches all saved drafts (admin only per Firestore security rules)
    */
   async getDrafts(): Promise<MenuDraft[]> {
-    if (db && isFirebaseConfigured()) {
-      const snap = await getDocs(collection(db, 'menuDrafts'));
+    const privilegedDb = adminDb || db;
+    if (privilegedDb && isFirebaseConfigured()) {
+      const snap = await getDocs(collection(privilegedDb, 'menuDrafts'));
       return snap.docs.map((d) => d.data() as MenuDraft);
     }
 
@@ -345,8 +349,9 @@ export const menuService = {
    * Deletes a draft from Firestore and local cache
    */
   async deleteDraft(draftId: string): Promise<void> {
-    if (db && isFirebaseConfigured()) {
-      await deleteDoc(doc(db, 'menuDrafts', draftId));
+    const privilegedDb = adminDb || db;
+    if (privilegedDb && isFirebaseConfigured()) {
+      await deleteDoc(doc(privilegedDb, 'menuDrafts', draftId));
     }
     try {
       const existingDrafts: MenuDraft[] = JSON.parse(localStorage.getItem('messsync_drafts') || '[]');

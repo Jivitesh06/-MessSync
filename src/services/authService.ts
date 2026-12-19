@@ -5,7 +5,7 @@ import {
   onAuthStateChanged,
   User as FirebaseUser,
 } from 'firebase/auth';
-import { auth, db, isFirebaseConfigured } from './firebase';
+import { adminAuth, adminDb, isFirebaseConfigured } from './firebase';
 import { UserProfile, UserRole } from '@/types/user';
 import { doc, getDoc } from 'firebase/firestore';
 
@@ -13,15 +13,26 @@ type AuthListener = (profile: UserProfile | null) => void;
 const authListeners = new Set<AuthListener>();
 
 let currentUser: UserProfile | null = null;
+let initialized = false;
+let logoutInFlight: Promise<void> | null = null;
 
 function notifyListeners() {
   authListeners.forEach((fn) => fn(currentUser));
 }
 
+function clearCachedAdminSession() {
+  try {
+    localStorage.removeItem('messsync_admin_session');
+  } catch {}
+}
+
 export const authService = {
   init() {
-    if (auth && isFirebaseConfigured()) {
-      onAuthStateChanged(auth, async (fbUser) => {
+    if (initialized) return;
+    initialized = true;
+
+    if (adminAuth && isFirebaseConfigured()) {
+      onAuthStateChanged(adminAuth, async (fbUser) => {
         if (fbUser && !fbUser.isAnonymous) {
           const profile = await this.resolveUserProfile(fbUser);
           currentUser = profile.role === 'admin' ? profile : null;
@@ -30,19 +41,18 @@ export const authService = {
               localStorage.setItem('messsync_admin_session', JSON.stringify(currentUser));
             } catch {}
           } else {
-            try {
-              localStorage.removeItem('messsync_admin_session');
-            } catch {}
+            clearCachedAdminSession();
           }
         } else {
-          // Anonymous student identity or signed out — never treated as admin
+          // Signed out — never treated as admin
           currentUser = null;
-          try {
-            localStorage.removeItem('messsync_admin_session');
-          } catch {}
+          clearCachedAdminSession();
         }
         notifyListeners();
       });
+    } else {
+      currentUser = null;
+      clearCachedAdminSession();
     }
   },
 
@@ -59,7 +69,7 @@ export const authService = {
       };
     }
 
-    // 1. Authoritative check: Firebase Custom Claims (set via Firebase Admin SDK)
+    // 1. Authoritative check: Firebase Custom Claims
     try {
       const idTokenResult = await fbUser.getIdTokenResult(true);
       if (idTokenResult.claims.admin === true || idTokenResult.claims.role === 'admin') {
@@ -70,10 +80,9 @@ export const authService = {
     }
 
     // 2. Server-controlled Firestore role document: users/{uid}.role == 'admin'
-    // No client-side email whitelist or domain wildcard is trusted.
-    if (db && role !== 'admin') {
+    if (adminDb && role !== 'admin') {
       try {
-        const uDoc = await getDoc(doc(db, 'users', fbUser.uid));
+        const uDoc = await getDoc(doc(adminDb, 'users', fbUser.uid));
         if (uDoc.exists() && uDoc.data().role === 'admin') {
           role = 'admin';
         }
@@ -94,21 +103,20 @@ export const authService = {
   async loginAdmin(email: string, pass: string): Promise<UserProfile> {
     const cleanEmail = email.trim().toLowerCase();
 
-    if (!auth || !isFirebaseConfigured()) {
-      throw new Error(
-        'Firebase Authentication is not configured. Please check environment variables.'
-      );
+    if (!adminAuth || !isFirebaseConfigured()) {
+      throw new Error('Administrator sign-in is currently unavailable.');
     }
 
     try {
-      const cred = await signInWithEmailAndPassword(auth, cleanEmail, pass);
+      const cred = await signInWithEmailAndPassword(adminAuth, cleanEmail, pass);
       const profile = await this.resolveUserProfile(cred.user);
 
       if (profile.role !== 'admin') {
-        await signOut(auth);
-        throw new Error(
-          'Access denied. This account does not have administrator privileges in Firebase custom claims or users/{uid}.'
-        );
+        await signOut(adminAuth);
+        currentUser = null;
+        clearCachedAdminSession();
+        notifyListeners();
+        throw new Error('Access denied. Authorized administrators only.');
       }
 
       currentUser = profile;
@@ -118,33 +126,62 @@ export const authService = {
       notifyListeners();
       return profile;
     } catch (err: any) {
-      console.warn('[authService] Firebase admin authentication failed:', err.message);
-      throw new Error(err.message || 'Invalid administrator credentials.');
+      console.warn('[authService] Admin authentication failed:', err?.code || err?.message);
+      if (err?.message?.includes('Access denied')) {
+        throw err;
+      }
+      if (
+        err?.code === 'auth/invalid-credential' ||
+        err?.code === 'auth/wrong-password' ||
+        err?.code === 'auth/user-not-found'
+      ) {
+        throw new Error('Invalid email or password.');
+      }
+      if (err?.code === 'auth/too-many-requests') {
+        throw new Error('Too many attempts. Please wait a moment and try again.');
+      }
+      if (err?.code === 'auth/network-request-failed') {
+        throw new Error('Network error. Please check your connection and try again.');
+      }
+      throw new Error('Unable to sign in right now. Please try again.');
     }
   },
 
   async sendPasswordReset(email: string): Promise<void> {
-    if (!auth || !isFirebaseConfigured()) {
-      throw new Error('Firebase Authentication is not configured.');
+    if (!adminAuth || !isFirebaseConfigured()) {
+      throw new Error('Password reset is currently unavailable.');
     }
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail) {
       throw new Error('Please enter your administrator email address first.');
     }
-    await sendPasswordResetEmail(auth, cleanEmail);
+    await sendPasswordResetEmail(adminAuth, cleanEmail);
   },
 
+  /**
+   * Signs out ONLY the isolated admin Auth instance.
+   * - Prevents duplicate concurrent sign-out requests.
+   * - Does NOT swallow errors: if signOut fails, throws so UI never fakes logout.
+   * - Clears admin state/cache and notifies all subscribers immediately.
+   * - Student's persistent anonymous rating identity on default `auth` remains untouched!
+   */
   async logout(): Promise<void> {
-    if (auth && isFirebaseConfigured()) {
+    if (logoutInFlight) return logoutInFlight;
+
+    logoutInFlight = (async () => {
       try {
-        await signOut(auth);
-      } catch {}
-    }
-    currentUser = null;
-    try {
-      localStorage.removeItem('messsync_admin_session');
-    } catch {}
-    notifyListeners();
+        if (adminAuth && isFirebaseConfigured()) {
+          await signOut(adminAuth);
+        }
+        currentUser = null;
+        clearCachedAdminSession();
+        notifyListeners();
+      } finally {
+        logoutInFlight = null;
+      }
+    })();
+
+    return logoutInFlight;
   },
 
   getCurrentUser(): UserProfile | null {
@@ -158,6 +195,8 @@ export const authService = {
   subscribe(listener: AuthListener): () => void {
     authListeners.add(listener);
     listener(currentUser);
-    return () => authListeners.delete(listener);
+    return () => {
+      authListeners.delete(listener);
+    };
   },
 };

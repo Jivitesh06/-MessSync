@@ -1,29 +1,66 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronRight, LogOut } from 'lucide-react';
+import { ChevronRight, LogOut, Loader2 } from 'lucide-react';
 import { authService } from '@/services/authService';
 import { mealTimingService } from '@/services/mealTimingService';
 import { formatTime12h } from '@/utils/dateUtils';
+import { useTheme, ThemePreference } from '@/context/ThemeContext';
+import { UserProfile } from '@/types/user';
 
 interface MorePageProps {
   onOpenAdminLogin: () => void;
   onNavigateToAdmin: () => void;
+  onLoggedOut: () => void;
 }
 
+const APPEARANCE_OPTIONS: Array<{ id: ThemePreference; label: string }> = [
+  { id: 'light', label: 'Light' },
+  { id: 'dark', label: 'Dark' },
+  { id: 'system', label: 'System' },
+];
+
 /**
- * iOS Settings-inspired More page containing strictly:
- * 1. Mess Timings (from centralized config)
- * 2. Administrator Login
+ * iOS Settings-inspired More page:
+ * 1. Mess Timings
+ * 2. Appearance (Light | Dark | System)
+ * 3. Administrator Login (reactively synchronized with adminAuth)
  */
 export const MorePage: React.FC<MorePageProps> = ({
   onOpenAdminLogin,
   onNavigateToAdmin,
+  onLoggedOut,
 }) => {
-  const isAdmin = authService.isAdmin();
+  const { preference, setPreference } = useTheme();
+  const [adminUser, setAdminUser] = useState<UserProfile | null>(authService.getCurrentUser());
+  const [isSigningOut, setIsSigningOut] = useState<boolean>(false);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
   const [timings, setTimings] = useState(mealTimingService.getCurrentTimings());
+
+  useEffect(() => {
+    return authService.subscribe((user) => {
+      setAdminUser(user);
+    });
+  }, []);
 
   useEffect(() => {
     return mealTimingService.subscribeToTimings((updated) => setTimings(updated));
   }, []);
+
+  const isAdmin = adminUser?.role === 'admin';
+
+  const handleLogout = async () => {
+    if (isSigningOut) return;
+    setIsSigningOut(true);
+    setLogoutError(null);
+    try {
+      await authService.logout();
+      onLoggedOut();
+    } catch (err: any) {
+      console.error('[MorePage] Sign out failed:', err);
+      setLogoutError('Could not sign out. Please try again.');
+    } finally {
+      setIsSigningOut(false);
+    }
+  };
 
   const rows = [
     { label: 'Breakfast', start: timings.breakfast.startTime, end: timings.breakfast.endTime },
@@ -61,8 +98,47 @@ export const MorePage: React.FC<MorePageProps> = ({
         </div>
       </section>
 
-      {/* Section B: Administrator Login */}
-      <section>
+      {/* Section B: Appearance */}
+      <section className="space-y-2">
+        <h2 className="text-[13px] font-semibold uppercase tracking-[0.04em] text-[var(--text-secondary)] px-1">
+          Appearance
+        </h2>
+
+        <div className="bg-[var(--surface-primary)] rounded-[18px] shadow-[var(--shadow-card)] p-2">
+          <div
+            role="radiogroup"
+            aria-label="Appearance"
+            className="grid grid-cols-3 bg-[var(--surface-tertiary)] p-[3px] rounded-[11px]"
+          >
+            {APPEARANCE_OPTIONS.map((opt) => {
+              const selected = preference === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => setPreference(opt.id)}
+                  className={`min-h-[36px] rounded-[9px] text-[13px] font-semibold transition-all duration-150 ${
+                    selected
+                      ? 'bg-[var(--surface-primary)] text-[var(--text-primary)] shadow-[0_1px_3px_rgba(0,0,0,0.1)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* Section C: Administrator */}
+      <section className="space-y-2">
+        {logoutError && (
+          <p className="text-[13px] text-[var(--accent)] px-1">{logoutError}</p>
+        )}
+
         <div className="bg-[var(--surface-primary)] rounded-[18px] shadow-[var(--shadow-card)] divide-y divide-[var(--separator)] overflow-hidden">
           {isAdmin ? (
             <>
@@ -78,13 +154,18 @@ export const MorePage: React.FC<MorePageProps> = ({
               </button>
               <button
                 type="button"
-                onClick={async () => {
-                  await authService.logout();
-                }}
-                className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left text-[var(--accent)] ios-press"
+                disabled={isSigningOut}
+                onClick={handleLogout}
+                className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left text-[var(--accent)] ios-press disabled:opacity-60"
               >
-                <span className="text-[16px] font-medium">Sign out</span>
-                <LogOut className="w-[17px] h-[17px] shrink-0" />
+                <span className="text-[16px] font-medium">
+                  {isSigningOut ? 'Signing out...' : 'Sign out'}
+                </span>
+                {isSigningOut ? (
+                  <Loader2 className="w-[17px] h-[17px] animate-spin shrink-0" />
+                ) : (
+                  <LogOut className="w-[17px] h-[17px] shrink-0" />
+                )}
               </button>
             </>
           ) : (

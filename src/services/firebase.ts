@@ -5,6 +5,7 @@ import {
   initializeFirestore,
   persistentLocalCache,
   persistentMultipleTabManager,
+  memoryLocalCache,
   Firestore,
 } from 'firebase/firestore';
 import { getStorage, FirebaseStorage } from 'firebase/storage';
@@ -27,22 +28,31 @@ export function isFirebaseConfigured(): boolean {
   );
 }
 
+const ADMIN_APP_NAME = 'messsync-admin';
+
 let app: FirebaseApp | null = null;
 let auth: Auth | null = null;
 let db: Firestore | null = null;
 let storage: FirebaseStorage | null = null;
 
+// Isolated secondary Firebase instance for admin authentication & privileged writes.
+// Keeps the student's persistent anonymous rating UID completely untouched across admin login/logout.
+let adminApp: FirebaseApp | null = null;
+let adminAuth: Auth | null = null;
+let adminDb: Firestore | null = null;
+
 if (isFirebaseConfigured()) {
   try {
-    app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
+    const existingDefault = getApps().find((a) => a.name === '[DEFAULT]');
+    app = existingDefault ? getApp() : initializeApp(firebaseConfig);
     auth = getAuth(app);
 
-    // Ensure Auth state (including anonymous student UIDs) persists across refreshes and iOS PWA restarts
+    // Ensure student anonymous Auth UID persists across refreshes and iOS PWA restarts
     setPersistence(auth, browserLocalPersistence).catch((err) => {
       console.warn('[MessSync] Auth persistence setup note:', err);
     });
 
-    // Initialize Firestore with multi-tab offline persistence
+    // Primary Firestore with multi-tab offline persistence for public menus & student ratings
     try {
       db = initializeFirestore(app, {
         localCache: persistentLocalCache({
@@ -54,6 +64,22 @@ if (isFirebaseConfigured()) {
     }
 
     storage = getStorage(app);
+
+    // Secondary isolated Admin Firebase instance (memory cache avoids IndexedDB lock contention)
+    const existingAdmin = getApps().find((a) => a.name === ADMIN_APP_NAME);
+    adminApp = existingAdmin || initializeApp(firebaseConfig, ADMIN_APP_NAME);
+    adminAuth = getAuth(adminApp);
+    setPersistence(adminAuth, browserLocalPersistence).catch((err) => {
+      console.warn('[MessSync] Admin Auth persistence setup note:', err);
+    });
+    try {
+      adminDb = initializeFirestore(adminApp, {
+        localCache: memoryLocalCache(),
+      });
+    } catch {
+      adminDb = getFirestore(adminApp);
+    }
+
     console.log('[MessSync] Connected to Firebase successfully:', firebaseConfig.projectId);
   } catch (err) {
     console.warn('[MessSync] Firebase initialization error. Falling back to local offline engine:', err);
@@ -62,4 +88,4 @@ if (isFirebaseConfigured()) {
   console.info('[MessSync] Running in local offline/IndexedDB mode. Add Firebase credentials to .env to connect to Cloud Firestore.');
 }
 
-export { app, auth, db, storage };
+export { app, auth, db, storage, adminApp, adminAuth, adminDb };

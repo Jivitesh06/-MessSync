@@ -152,6 +152,31 @@ runCheck('Security 14: Firebase Auth uses browserLocalPersistence & UI never sho
   assert.strictEqual(modalSrc.includes('err?.message ||'), false, 'Must not expose raw err.message directly in RatingModal');
 });
 
+runCheck('Security 15: Isolated admin Firebase Auth instance preserves student anonymous UID across login/logout', () => {
+  const fbSrc = fs.readFileSync('src/services/firebase.ts', 'utf8');
+  assert.ok(fbSrc.includes("const ADMIN_APP_NAME = 'messsync-admin'"), 'Must initialize isolated secondary admin app');
+  assert.ok(fbSrc.includes('memoryLocalCache()'), 'Admin Firestore must use memory cache to avoid IndexedDB lock conflict');
+  const authSrc = fs.readFileSync('src/services/authService.ts', 'utf8');
+  assert.ok(authSrc.includes('signInWithEmailAndPassword(adminAuth,'), 'Admin login must use isolated adminAuth');
+  assert.ok(authSrc.includes('await signOut(adminAuth);'), 'Admin logout must only sign out adminAuth and propagate errors');
+  assert.ok(authSrc.includes('logoutInFlight'), 'Must prevent duplicate concurrent logout calls');
+});
+
+runCheck('Security 16: ThemeProvider prevents flicker, MorePage reacts to logout, and route replaces to #today', () => {
+  const htmlSrc = fs.readFileSync('index.html', 'utf8');
+  assert.ok(htmlSrc.includes("localStorage.getItem('messsync_theme')"), 'Must apply saved theme before first paint');
+  const twSrc = fs.readFileSync('tailwind.config.js', 'utf8');
+  assert.ok(twSrc.includes("darkMode: 'class'"), 'Must allow explicit Light/Dark to override OS preference');
+  const adminPageSrc = fs.readFileSync('src/pages/AdminPage.tsx', 'utf8');
+  assert.ok(adminPageSrc.includes('Authorized administrators only.'), 'Must show simplified non-technical notice');
+  assert.strictEqual(adminPageSrc.includes('custom claims'), false, 'Must remove technical custom claims copy from login UI');
+  const appSrc = fs.readFileSync('src/App.tsx', 'utf8');
+  assert.ok(appSrc.includes('window.history.replaceState'), 'Must replace route to #today on logout');
+  const moreSrc = fs.readFileSync('src/pages/MorePage.tsx', 'utf8');
+  assert.ok(moreSrc.includes('authService.subscribe'), 'MorePage must reactively update on admin logout');
+  assert.ok(moreSrc.includes('role="radiogroup"'), 'MorePage must expose accessible Appearance segmented control');
+});
+
 console.log(`\n======================================================`);
 console.log(`Security Audit Results: ${passed}/${total} Security Checks Passed!`);
 console.log(`======================================================\n`);
