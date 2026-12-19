@@ -36,7 +36,7 @@ export default defineConfig({
         ]
       },
       workbox: {
-        cacheId: 'messsync-v13',
+        cacheId: 'messsync-v14',
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
