@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { MealOccurrence } from '@/types/menu';
 import { computeMealStatus, formatTime12h, formatFriendlyDate, getNowInIST } from '@/utils/dateUtils';
-import { DishChip } from './DishChip';
+import { MealDishesGrid } from './DishChip';
 import { Star, Clock, ChevronRight } from 'lucide-react';
 import { RatingAggregate } from '@/types/rating';
 
@@ -114,11 +114,7 @@ export const CurrentMealHero: React.FC<CurrentMealHeroProps> = ({
           <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2.5">
             {isTomorrow ? "Tomorrow's Dishes" : "Today's Dishes"}
           </h3>
-          <div className="flex flex-wrap gap-2">
-            {meal.dishes.map((dish) => (
-              <DishChip key={dish.id} dish={dish} />
-            ))}
-          </div>
+          <MealDishesGrid dishes={meal.dishes} isToday={statusInfo.isToday} />
         </div>
 
         {/* Action Buttons */}

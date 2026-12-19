@@ -9,14 +9,29 @@ export type DayOfWeek =
   | 'Saturday'
   | 'Sunday';
 
-export interface Dish {
+export type MenuItemType = 'regular' | 'alternative' | 'special_frequency';
+
+export interface DishAlternativeOption {
   id: string;
   name: string;
+  isVegetarian: boolean;
+  servingCondition?: string; // e.g. "Once a month"
+}
+
+export interface Dish {
+  id: string;
+  name: string; // Full readable label (kept for backward compatibility, search, diffs)
+  itemType?: MenuItemType; // 'regular' | 'alternative' | 'special_frequency'
+  alternativeGroup?: string; // Unique group identifier inside the meal (e.g. "thu-dinner-alt-1")
+  options?: DishAlternativeOption[]; // Structured choices when itemType === 'alternative'
+  confirmedOptionId?: string; // Date-specific admin confirmation (never persisted in recurring template)
+  confirmedDishName?: string; // Denormalized name of confirmed alternative for a specific date
+  servingCondition?: string; // e.g. "Subject to availability", "Once a month"
   category?: 'Main' | 'Breads' | 'Rice' | 'Dessert' | 'Beverage' | 'Sides' | 'Salad';
   isVegetarian: boolean;
   isSpecial?: boolean;
-  isAlternative?: boolean; // Indicates "/" items served according to availability on alternate weeks
-  servingNote?: string; // e.g. "Alternate week item; Egg Bhurji served once a month"
+  isAlternative?: boolean; // Backward-compat alias for itemType === 'alternative'
+  servingNote?: string; // Backward-compat note
   needsReview?: boolean; // Flagged when OCR text has low confidence or glare
   reviewNote?: string;
 }
@@ -58,6 +73,10 @@ export interface WeekMenu {
 
 export interface RecurringMenuDish {
   name: string;
+  itemType?: MenuItemType;
+  alternativeGroup?: string;
+  options?: DishAlternativeOption[];
+  servingCondition?: string;
   category?: Dish['category'];
   isVegetarian: boolean;
   isSpecial?: boolean;

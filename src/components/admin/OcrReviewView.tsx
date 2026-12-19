@@ -13,7 +13,13 @@ import {
   GripVertical,
   Edit2,
 } from 'lucide-react';
-import { formatTime12h, formatFriendlyDate } from '@/utils/dateUtils';
+import { formatTime12h } from '@/utils/dateUtils';
+import {
+  formatAlternativeGroupName,
+  parseSlashAlternativeInput,
+  resolveDishStructure,
+} from '@/utils/menuItemUtils';
+import { DishChip } from '@/components/student/DishChip';
 
 interface OcrReviewViewProps {
   photoUrl: string;
@@ -42,9 +48,9 @@ export const OcrReviewView: React.FC<OcrReviewViewProps> = ({
   const [newDishName, setNewDishName] = useState<string>('');
   const [isVegetarian, setIsVegetarian] = useState<boolean>(true);
 
-  // Update dish name
+  // Update dish name (re-parses "/" into structured alternative group without splitting "&")
   const handleUpdateDishName = (dishId: string, newName: string) => {
-    const updated = { ...menu };
+    const updated: WeekMenu = JSON.parse(JSON.stringify(menu));
     const dayMeals = updated.days[selectedDate];
     if (dayMeals) {
       const meal = dayMeals.find((m) => m.id === currentMeal.id);
@@ -52,10 +58,50 @@ export const OcrReviewView: React.FC<OcrReviewViewProps> = ({
         const dish = meal.dishes.find((d) => d.id === dishId);
         if (dish) {
           dish.name = newName;
-          dish.needsReview = false; // Resolved by admin edit!
+          dish.needsReview = false;
+          if (newName.includes('/')) {
+            const opts = parseSlashAlternativeInput(newName, dish.id);
+            if (opts.length >= 2) {
+              dish.itemType = 'alternative';
+              dish.alternativeGroup = dish.alternativeGroup || `${dish.id}-alt`;
+              dish.options = opts;
+              dish.isAlternative = true;
+              dish.isVegetarian = opts.every((o) => o.isVegetarian);
+              dish.servingCondition =
+                dish.servingCondition || 'Alternate weeks · Subject to availability';
+            }
+          } else {
+            dish.itemType = dish.servingCondition ? 'special_frequency' : 'regular';
+            dish.isAlternative = false;
+            delete dish.options;
+            delete dish.alternativeGroup;
+          }
         }
       }
     }
+    setMenu(updated);
+  };
+
+  // Update a single option inside a detected alternative group
+  const handleUpdateAlternativeOption = (
+    dishId: string,
+    optionId: string,
+    newOptionName: string
+  ) => {
+    const updated: WeekMenu = JSON.parse(JSON.stringify(menu));
+    const meal = updated.days[selectedDate]?.find((m) => m.id === currentMeal.id);
+    const dish = meal?.dishes.find((d) => d.id === dishId);
+    if (!dish) return;
+    const resolved = resolveDishStructure(dish);
+    const nextOpts = resolved.options.map((opt) =>
+      opt.id === optionId ? { ...opt, name: newOptionName } : opt
+    );
+    dish.itemType = 'alternative';
+    dish.alternativeGroup = resolved.alternativeGroup;
+    dish.options = nextOpts;
+    dish.name = formatAlternativeGroupName(nextOpts);
+    dish.isAlternative = true;
+    dish.needsReview = false;
     setMenu(updated);
   };
 
@@ -88,23 +134,39 @@ export const OcrReviewView: React.FC<OcrReviewViewProps> = ({
     setMenu(updated);
   };
 
-  // Add new dish
+  // Add new dish (detects "/" as alternative group without splitting "&")
   const handleAddDish = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newDishName.trim() || !currentMeal) return;
 
-    const updated = { ...menu };
+    const updated: WeekMenu = JSON.parse(JSON.stringify(menu));
     const dayMeals = updated.days[selectedDate];
     if (dayMeals) {
       const meal = dayMeals.find((m) => m.id === currentMeal.id);
       if (meal) {
-        meal.dishes.push({
-          id: `${meal.id}-custom-${Date.now()}`,
-          name: newDishName.trim(),
-          category: 'Main',
-          isVegetarian,
-          needsReview: false,
-        });
+        const name = newDishName.trim();
+        const baseId = `${meal.id}-custom-${Date.now()}`;
+        if (name.includes('/')) {
+          const opts = parseSlashAlternativeInput(name, baseId);
+          meal.dishes.push({
+            id: baseId,
+            name: opts.length >= 2 ? formatAlternativeGroupName(opts) : name,
+            itemType: opts.length >= 2 ? 'alternative' : 'regular',
+            ...(opts.length >= 2 ? { alternativeGroup: `${baseId}-alt`, options: opts, isAlternative: true, servingCondition: 'Alternate weeks · Subject to availability' } : {}),
+            category: 'Main',
+            isVegetarian: opts.length >= 2 ? opts.every((o) => o.isVegetarian) : isVegetarian,
+            needsReview: false,
+          });
+        } else {
+          meal.dishes.push({
+            id: baseId,
+            name,
+            itemType: 'regular',
+            category: 'Main',
+            isVegetarian,
+            needsReview: false,
+          });
+        }
       }
     }
     setMenu(updated);
@@ -265,57 +327,124 @@ export const OcrReviewView: React.FC<OcrReviewViewProps> = ({
               </div>
 
               {/* Editable Dish List */}
-              <div className="space-y-2">
-                {currentMeal.dishes.map((dish) => (
-                  <div
-                    key={dish.id}
-                    className={`p-2.5 rounded-xl border flex items-center gap-2 transition-all ${
-                      dish.needsReview
-                        ? 'bg-amber-50/80 border-amber-300'
-                        : 'bg-white border-slate-200 hover:border-slate-300'
-                    }`}
-                  >
-                    {/* Veg / Non-Veg Toggle Button */}
-                    <button
-                      type="button"
-                      onClick={() => handleToggleVeg(dish.id)}
-                      className={`w-6 h-6 rounded-md border flex items-center justify-center shrink-0 ${
-                        dish.isVegetarian ? 'border-emerald-600 bg-emerald-50' : 'border-red-600 bg-red-50'
-                      }`}
-                      title={dish.isVegetarian ? 'Click to mark as Non-Veg/Egg' : 'Click to mark as Veg'}
-                    >
-                      <span className={`w-2 h-2 rounded-full ${dish.isVegetarian ? 'bg-emerald-600' : 'bg-red-600'}`} />
-                    </button>
+              <div className="space-y-2.5">
+                {currentMeal.dishes.map((dish) => {
+                  const resolved = resolveDishStructure(dish);
 
-                    {/* Editable Name Input */}
-                    <div className="flex-1">
-                      <input
-                        type="text"
-                        value={dish.name}
-                        onChange={(e) => handleUpdateDishName(dish.id, e.target.value)}
-                        className={`w-full text-xs sm:text-sm font-semibold rounded-md px-2 py-1 bg-transparent focus:bg-white focus:ring-1 focus:ring-chitkara focus:outline-hidden ${
-                          dish.needsReview ? 'text-amber-950 font-bold' : 'text-slate-800'
+                  if (resolved.itemType === 'alternative') {
+                    return (
+                      <div
+                        key={dish.id}
+                        className={`p-3 rounded-xl border space-y-2 ${
+                          dish.needsReview
+                            ? 'bg-amber-50/90 border-amber-300'
+                            : 'bg-amber-50/40 border-amber-200'
                         }`}
-                      />
-                      {dish.needsReview && (
-                        <p className="text-[10px] text-amber-700 px-2 mt-0.5 font-medium flex items-center gap-1">
-                          <AlertTriangle className="w-3 h-3 text-amber-600 shrink-0" />
-                          <span>{dish.reviewNote || 'Uncertain text: please verify name with notice photo.'}</span>
-                        </p>
-                      )}
-                    </div>
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded-xs">
+                            Detected Alternative Group · Any One
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteDish(dish.id)}
+                            className="p-1 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                            title="Delete alternative group"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
 
-                    {/* Delete Dish Button */}
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteDish(dish.id)}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
-                      title="Delete dish"
+                        <div className="space-y-1.5">
+                          {resolved.options.map((opt, oIdx) => (
+                            <div key={opt.id} className="flex items-center gap-2">
+                              {oIdx > 0 && (
+                                <span className="text-[9px] font-bold text-amber-700 w-6 text-center shrink-0">
+                                  OR
+                                </span>
+                              )}
+                              {oIdx === 0 && (
+                                <span className="w-6 shrink-0" />
+                              )}
+                              <input
+                                type="text"
+                                value={opt.name}
+                                onChange={(e) =>
+                                  handleUpdateAlternativeOption(dish.id, opt.id, e.target.value)
+                                }
+                                className="flex-1 text-xs sm:text-sm font-semibold rounded-md px-2 py-1 bg-white border border-amber-200 focus:ring-1 focus:ring-chitkara focus:outline-hidden"
+                              />
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="pt-1">
+                          <DishChip dish={dish} showReviewBadge={false} compact />
+                        </div>
+
+                        {dish.needsReview && (
+                          <p className="text-[10px] text-amber-800 font-medium flex items-center gap-1">
+                            <AlertTriangle className="w-3 h-3 text-amber-600 shrink-0" />
+                            <span>
+                              {dish.reviewNote || 'Verify "/" alternative options before publishing.'}
+                            </span>
+                          </p>
+                        )}
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={dish.id}
+                      className={`p-2.5 rounded-xl border flex items-center gap-2 transition-all ${
+                        dish.needsReview
+                          ? 'bg-amber-50/80 border-amber-300'
+                          : 'bg-white border-slate-200 hover:border-slate-300'
+                      }`}
                     >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                ))}
+                      {/* Veg / Non-Veg Toggle Button */}
+                      <button
+                        type="button"
+                        onClick={() => handleToggleVeg(dish.id)}
+                        className={`w-6 h-6 rounded-md border flex items-center justify-center shrink-0 ${
+                          dish.isVegetarian ? 'border-emerald-600 bg-emerald-50' : 'border-red-600 bg-red-50'
+                        }`}
+                        title={dish.isVegetarian ? 'Click to mark as Non-Veg/Egg' : 'Click to mark as Veg'}
+                      >
+                        <span className={`w-2 h-2 rounded-full ${dish.isVegetarian ? 'bg-emerald-600' : 'bg-red-600'}`} />
+                      </button>
+
+                      {/* Editable Name Input */}
+                      <div className="flex-1">
+                        <input
+                          type="text"
+                          value={dish.name}
+                          onChange={(e) => handleUpdateDishName(dish.id, e.target.value)}
+                          className={`w-full text-xs sm:text-sm font-semibold rounded-md px-2 py-1 bg-transparent focus:bg-white focus:ring-1 focus:ring-chitkara focus:outline-hidden ${
+                            dish.needsReview ? 'text-amber-950 font-bold' : 'text-slate-800'
+                          }`}
+                        />
+                        {dish.needsReview && (
+                          <p className="text-[10px] text-amber-700 px-2 mt-0.5 font-medium flex items-center gap-1">
+                            <AlertTriangle className="w-3 h-3 text-amber-600 shrink-0" />
+                            <span>{dish.reviewNote || 'Uncertain text: please verify name with notice photo.'}</span>
+                          </p>
+                        )}
+                      </div>
+
+                      {/* Delete Dish Button */}
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteDish(dish.id)}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                        title="Delete dish"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
 
               {/* Add New Dish Form */}

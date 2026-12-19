@@ -3,6 +3,7 @@ import { WeekMenu, MealOccurrence } from '@/types/menu';
 import { RatingAggregate } from '@/types/rating';
 import { DaySelector } from '@/components/student/DaySelector';
 import { MealCard } from '@/components/student/MealCard';
+import { MealDishesGrid } from '@/components/student/DishChip';
 import { MessGuidelinesCard } from '@/components/student/MessGuidelinesCard';
 import { RatingModal } from '@/components/student/RatingModal';
 import { formatFriendlyDate, formatTime12h, getTodayIST } from '@/utils/dateUtils';
@@ -174,10 +175,17 @@ export const MenuPage: React.FC<MenuPageProps> = ({
                   const meals = weekMenu.days[dateStr] || [];
                   const isCurrentDay = dateStr === todayStr;
 
-                  const getMealDishes = (slot: string) => {
+                  const renderMealCell = (slot: string) => {
                     const m = meals.find((x) => x.slotId === slot);
                     if (!m) return '—';
-                    return m.dishes.map((d) => d.name).join(', ');
+                    return (
+                      <MealDishesGrid
+                        dishes={m.dishes}
+                        isToday={isCurrentDay}
+                        compact
+                        showReviewBadge={false}
+                      />
+                    );
                   };
 
                   const d = new Date(dateStr + 'T12:00:00Z');
@@ -189,7 +197,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({
                       key={dateStr}
                       className={isCurrentDay ? 'bg-red-50/40 font-medium' : 'hover:bg-slate-50/50'}
                     >
-                      <td className="p-3 sticky left-0 bg-white z-10 border-r border-slate-200 font-bold text-slate-900 whitespace-nowrap">
+                      <td className="p-3 sticky left-0 bg-white z-10 border-r border-slate-200 font-bold text-slate-900 whitespace-nowrap align-top">
                         <div className="flex items-center gap-1.5">
                           <span>{dayName} {dayNum}</span>
                           {isCurrentDay && (
@@ -197,17 +205,17 @@ export const MenuPage: React.FC<MenuPageProps> = ({
                           )}
                         </div>
                       </td>
-                      <td className="p-3 border-r border-slate-200 text-slate-700 leading-relaxed">
-                        {getMealDishes('breakfast')}
+                      <td className="p-2.5 border-r border-slate-200 align-top">
+                        {renderMealCell('breakfast')}
                       </td>
-                      <td className="p-3 border-r border-slate-200 text-slate-700 leading-relaxed">
-                        {getMealDishes('lunch')}
+                      <td className="p-2.5 border-r border-slate-200 align-top">
+                        {renderMealCell('lunch')}
                       </td>
-                      <td className="p-3 border-r border-slate-200 text-slate-700 leading-relaxed">
-                        {getMealDishes('snacks')}
+                      <td className="p-2.5 border-r border-slate-200 align-top">
+                        {renderMealCell('snacks')}
                       </td>
-                      <td className="p-3 text-slate-700 leading-relaxed">
-                        {getMealDishes('dinner')}
+                      <td className="p-2.5 align-top">
+                        {renderMealCell('dinner')}
                       </td>
                     </tr>
                   );

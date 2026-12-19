@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { WeekMenu, MealOccurrence, Dish } from '@/types/menu';
 import { Search, X, Calendar, Clock, ChevronRight } from 'lucide-react';
-import { formatTime12h, formatFriendlyDate } from '@/utils/dateUtils';
+import { formatTime12h, getTodayIST } from '@/utils/dateUtils';
+import { resolveDishStructure } from '@/utils/menuItemUtils';
 import { DishChip } from './DishChip';
 
 interface DishSearchModalProps {
@@ -36,11 +37,23 @@ export const DishSearchModal: React.FC<DishSearchModalProps> = ({
   const results: SearchResult[] = [];
   const cleanQ = queryText.trim().toLowerCase();
 
+  const todayStr = getTodayIST();
   if (cleanQ.length >= 2) {
     Object.entries(weekMenu.days).forEach(([date, meals]) => {
       meals.forEach((meal) => {
         meal.dishes.forEach((dish) => {
-          if (dish.name.toLowerCase().includes(cleanQ) || (dish.category && dish.category.toLowerCase().includes(cleanQ))) {
+          const resolved = resolveDishStructure(dish);
+          const matchesOption = resolved.options.some((o) =>
+            o.name.toLowerCase().includes(cleanQ) ||
+            (o.servingCondition && o.servingCondition.toLowerCase().includes(cleanQ))
+          );
+          const matchesName = dish.name.toLowerCase().includes(cleanQ);
+          const matchesCategory = Boolean(dish.category && dish.category.toLowerCase().includes(cleanQ));
+          const matchesCondition = Boolean(
+            resolved.servingCondition && resolved.servingCondition.toLowerCase().includes(cleanQ)
+          );
+
+          if (matchesName || matchesOption || matchesCategory || matchesCondition) {
             results.push({
               dish,
               date,
@@ -127,7 +140,7 @@ export const DishSearchModal: React.FC<DishSearchModalProps> = ({
                   className="p-3 rounded-xl border border-slate-200/90 hover:border-chitkara hover:bg-red-50/30 transition-all cursor-pointer flex items-center justify-between gap-3 active-press"
                 >
                   <div className="space-y-1">
-                    <DishChip dish={res.dish} showReviewBadge={false} />
+                    <DishChip dish={res.dish} showReviewBadge={false} isToday={res.date === todayStr} />
                     <div className="flex items-center gap-2 text-xs text-slate-500">
                       <span className="font-semibold text-slate-700">{res.dayOfWeek}</span>
                       <span>•</span>

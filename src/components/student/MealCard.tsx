@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { MealOccurrence } from '@/types/menu';
 import { computeMealStatus, formatTime12h } from '@/utils/dateUtils';
-import { DishChip } from './DishChip';
+import { MealDishesGrid } from './DishChip';
 import { Star, Clock, MessageSquare, ChevronDown, ChevronUp } from 'lucide-react';
 import { ratingService } from '@/services/ratingService';
 import { RatingAggregate, RatingRecord } from '@/types/rating';
@@ -74,11 +74,9 @@ export const MealCard: React.FC<MealCardProps> = ({
           </button>
         </div>
 
-        {/* Dishes Chips */}
-        <div className="flex flex-wrap gap-2 mb-4">
-          {meal.dishes.map((dish) => (
-            <DishChip key={dish.id} dish={dish} />
-          ))}
+        {/* Dishes & Alternative Groups */}
+        <div className="mb-4">
+          <MealDishesGrid dishes={meal.dishes} isToday={statusInfo.isToday} />
         </div>
 
         {/* Footer: Rating breakdown toggle & Rate action */}

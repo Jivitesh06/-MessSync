@@ -35,6 +35,9 @@ function toFirestoreValue(val: any): any {
 function validateMenu(days: typeof OFFICIAL_CHITKARA_RECURRING_DAYS) {
   const expectedSlots = ['breakfast', 'lunch', 'snacks', 'dinner'];
   let mealCount = 0;
+  let altGroupCount = 0;
+  const altGroupIds = new Set<string>();
+
   for (const day of DAY_NAMES) {
     const meals = days[day];
     if (!Array.isArray(meals) || meals.length !== 4) {
@@ -50,19 +53,34 @@ function validateMenu(days: typeof OFFICIAL_CHITKARA_RECURRING_DAYS) {
       if (!meal.dishes || meal.dishes.length === 0) {
         throw new Error(`Validation failed: ${day} ${meal.slotId} has no dishes.`);
       }
+      for (const dish of meal.dishes) {
+        if (dish.itemType === 'alternative') {
+          if (!dish.alternativeGroup || !Array.isArray(dish.options) || dish.options.length < 2) {
+            throw new Error(`Validation failed: invalid alternative group in ${day} ${meal.slotId} (${dish.name}).`);
+          }
+          if (altGroupIds.has(dish.alternativeGroup)) {
+            throw new Error(`Validation failed: duplicate alternativeGroup id ${dish.alternativeGroup}.`);
+          }
+          altGroupIds.add(dish.alternativeGroup);
+          altGroupCount++;
+        }
+      }
       mealCount++;
     }
   }
   if (mealCount !== 28) {
     throw new Error(`Validation failed: expected 28 meals, got ${mealCount}.`);
   }
-  return mealCount;
+  if (altGroupCount !== 14) {
+    throw new Error(`Validation failed: expected 14 alternative groups, got ${altGroupCount}.`);
+  }
+  return { mealCount, altGroupCount };
 }
 
 async function seedFirestore() {
   console.log('Validating exact Chitkara weekly mess menu...');
-  const mealCount = validateMenu(OFFICIAL_CHITKARA_RECURRING_DAYS);
-  console.log(`Validated all 7 weekdays x 4 meals = ${mealCount} meal entries.`);
+  const { mealCount, altGroupCount } = validateMenu(OFFICIAL_CHITKARA_RECURRING_DAYS);
+  console.log(`Validated all 7 weekdays x 4 meals = ${mealCount} meal entries and ${altGroupCount} independent alternative groups.`);
 
   const configPath = '/Users/jiviteshgarg/.config/configstore/firebase-tools.json';
   if (!fs.existsSync(configPath)) {
@@ -125,7 +143,7 @@ async function seedFirestore() {
 
   // 2. Publish idempotent recurring menu template at /appConfig/recurringMenu
   console.log('2) Publishing /appConfig/recurringMenu...');
-  const version = 2;
+  const version = 3;
   const recurringTemplate = buildOfficialRecurringTemplate(publisher, version, nowIso);
   const recRes = await fetch(`${baseUrl}/appConfig/recurringMenu`, {
     method: 'PATCH',
@@ -137,8 +155,8 @@ async function seedFirestore() {
   }
   console.log('   OK: /appConfig/recurringMenu published (version', version, ')');
 
-  // 3. Record deterministic version snapshot at /menuVersions/recurringMenu-v2 (idempotent)
-  console.log('3) Recording /menuVersions/recurringMenu-v2...');
+  // 3. Record deterministic version snapshot at /menuVersions/recurringMenu-v3 (idempotent)
+  console.log(`3) Recording /menuVersions/recurringMenu-v${version}...`);
   const currentWeekMonday = '2026-12-14';
   const materializedSample = materializeWeekFromRecurringTemplate(
     recurringTemplate,
@@ -152,7 +170,7 @@ async function seedFirestore() {
     publishedAt: nowIso,
     publishedBy: publisher,
     data: materializedSample,
-    changeSummary: `Imported exact 28-meal weekly menu from ${OFFICIAL_MENU_SOURCE} with official mess guidelines`,
+    changeSummary: `Upgraded all 28 meals with ${altGroupCount} structured alternative groups (OR), special serving conditions, and backward-compatible schema`,
   };
   const verRes = await fetch(`${baseUrl}/menuVersions/recurringMenu-v${version}`, {
     method: 'PATCH',
@@ -162,18 +180,18 @@ async function seedFirestore() {
   if (!verRes.ok) {
     throw new Error(`Failed to save menuVersions snapshot: ${verRes.status} ${await verRes.text()}`);
   }
-  console.log('   OK: /menuVersions/recurringMenu-v2 saved');
+  console.log(`   OK: /menuVersions/recurringMenu-v${version} saved`);
 
   // 4. Write deterministic immutable audit log entry (idempotent docId)
-  console.log('4) Recording audit log /auditLogs/migration-official-menu-v2...');
+  console.log('4) Recording audit log /auditLogs/migration-structured-alternatives-v3...');
   const auditPayload = {
     action: 'publish_recurring_menu',
     performedBy: publisher,
     timestamp: nowIso,
     targetId: 'appConfig/recurringMenu',
-    details: `Published authoritative 28-meal recurring weekly menu (v${version}) from "${OFFICIAL_MENU_SOURCE}" with ${OFFICIAL_MESS_GUIDELINES.length} guidelines. Historical week-2026-10-12 and existing genuine ratings preserved untouched.`,
+    details: `Migrated authoritative 28-meal recurring weekly menu to v${version} with ${altGroupCount} structured alternative groups (ANY ONE / OR), Sunday Egg Bhurji monthly condition, and zero date-specific confirmations pre-selected. Existing ratings and historical records preserved untouched.`,
   };
-  const auditRes = await fetch(`${baseUrl}/auditLogs/migration-official-menu-v2`, {
+  const auditRes = await fetch(`${baseUrl}/auditLogs/migration-structured-alternatives-v3`, {
     method: 'PATCH',
     headers,
     body: JSON.stringify({ fields: toFirestoreValue(auditPayload).mapValue.fields }),
@@ -181,7 +199,7 @@ async function seedFirestore() {
   if (!auditRes.ok) {
     throw new Error(`Failed to write audit log: ${auditRes.status} ${await auditRes.text()}`);
   }
-  console.log('   OK: /auditLogs/migration-official-menu-v2 saved');
+  console.log('   OK: /auditLogs/migration-structured-alternatives-v3 saved');
 
   console.log('\nDone! Authoritative 28-meal Chitkara mess menu is live in Cloud Firestore.');
 }

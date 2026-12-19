@@ -3,6 +3,7 @@ import { WeekMenu, MealOccurrence, Dish, DayOfWeek, MealCategory } from '@/types
 import { getWeekBoundaries } from '@/utils/dateUtils';
 import { DEFAULT_CHITKARA_TIMINGS, MealTimingsConfig } from '@/config/mealTimings';
 import { DAY_NAMES, OFFICIAL_CHITKARA_RECURRING_DAYS } from '@/data/chitkaraInitialMenu';
+import { inferIsVegetarianFromName, parseSlashAlternativeInput } from '@/utils/menuItemUtils';
 
 export interface OcrExtractionResult {
   rawText: string;
@@ -89,10 +90,6 @@ function detectSlot(text: string): MealCategory | null {
   return null;
 }
 
-function inferIsVegetarian(dishName: string): boolean {
-  return !/\b(egg|chicken|mutton|fish|meat|prawn)\b/i.test(dishName);
-}
-
 /**
  * Parses raw OCR text lines into a structured draft WeekMenu (never auto-published).
  * Flags any low-confidence (< 75) line or empty slot for mandatory administrator review.
@@ -146,15 +143,41 @@ export function parseMenuTextToWeek(
 
       for (const item of items) {
         const isLowConf = line.confidence < 75;
+        const hasSlashAlternative = item.includes('/');
+        const dishList = parsedBuckets[currentDay][currentSlot];
+        const baseId = `ocr-${currentDay.toLowerCase()}-${currentSlot}-${dishList.length + 1}`;
+
+        // Detect "/" as potential alternative group (never split "&")
+        if (hasSlashAlternative) {
+          const parsedOptions = parseSlashAlternativeInput(item, baseId);
+          if (parsedOptions.length >= 2) {
+            totalUncertain++;
+            dishList.push({
+              id: baseId,
+              name: item,
+              itemType: 'alternative',
+              alternativeGroup: `${baseId}-alt`,
+              options: parsedOptions,
+              servingCondition: 'Alternate weeks · Subject to availability',
+              category: 'Main',
+              isVegetarian: parsedOptions.every((o) => o.isVegetarian),
+              isAlternative: true,
+              needsReview: true,
+              reviewNote:
+                'Detected "/" separator — verify alternative group options and serving conditions before publishing.',
+            });
+            continue;
+          }
+        }
+
         if (isLowConf) totalUncertain++;
 
-        const dishList = parsedBuckets[currentDay][currentSlot];
         dishList.push({
-          id: `ocr-${currentDay.toLowerCase()}-${currentSlot}-${dishList.length + 1}`,
+          id: baseId,
           name: item,
+          itemType: 'regular',
           category: 'Main',
-          isVegetarian: inferIsVegetarian(item),
-          ...(item.includes('/') ? { isAlternative: true } : {}),
+          isVegetarian: inferIsVegetarianFromName(item),
           needsReview: isLowConf,
           reviewNote: isLowConf
             ? `Low OCR confidence (${Math.round(line.confidence)}%). Verify against photo.`

@@ -3,9 +3,11 @@ import {
   buildOfficialRecurringTemplate,
   buildWeekMenuForDate,
   DAY_NAMES,
+  extractRecurringDaysFromWeekMenu,
   OFFICIAL_CHITKARA_RECURRING_DAYS,
   OFFICIAL_MESS_GUIDELINES,
 } from '../src/data/chitkaraInitialMenu.js';
+import { resolveDishStructure } from '../src/utils/menuItemUtils.js';
 import {
   computeMealStatus,
   getSmartCurrentMeal,
@@ -196,7 +198,7 @@ test('Scenario 6: Editing a rating recalculates average without increasing total
 
 // Scenario 7: Recurring template vegetarian/non-veg integrity
 test('Scenario 7: All veg dishes marked vegetarian; Sunday egg curry marked non-veg', () => {
-  const tpl = buildOfficialRecurringTemplate('tester', 2);
+  const tpl = buildOfficialRecurringTemplate('tester', 3);
   let nonVegCount = 0;
   DAY_NAMES.forEach((day) => {
     tpl.days[day].forEach((meal) => {
@@ -209,6 +211,98 @@ test('Scenario 7: All veg dishes marked vegetarian; Sunday egg curry marked non-
     });
   });
   assert.strictEqual(nonVegCount, 1, 'Only Sunday egg curry/bhurji dish is non-vegetarian');
+});
+
+// Scenario 8: Verify ALL 14 structured alternative groups & independent Thursday Dinner groups
+test('Scenario 8: All 14 structured alternative groups match spec and keep "&" intact', () => {
+  const menu = buildWeekMenuForDate('2026-12-14');
+  const altGroups = [];
+  Object.values(menu.days).flat().forEach((meal) => {
+    meal.dishes.forEach((d) => {
+      const r = resolveDishStructure(d);
+      if (r.itemType === 'alternative') {
+        altGroups.push({ day: meal.dayOfWeek, slot: meal.slotId, dish: d, resolved: r });
+      }
+    });
+  });
+
+  assert.strictEqual(altGroups.length, 14, 'Must have exactly 14 alternative groups');
+
+  const uniqueGroupIds = new Set(altGroups.map((g) => g.resolved.alternativeGroup));
+  assert.strictEqual(uniqueGroupIds.size, 14, 'All 14 alternativeGroup IDs must be unique');
+
+  // Verify Thursday Dinner has 3 independent alternative groups
+  const thuDinnerAlts = altGroups.filter((g) => g.day === 'Thursday' && g.slot === 'dinner');
+  assert.strictEqual(thuDinnerAlts.length, 3, 'Thursday Dinner must have 3 independent alternative groups');
+  assert.deepStrictEqual(
+    thuDinnerAlts.map((g) => g.resolved.options.map((o) => o.name)),
+    [
+      ['Lauki Kofta', 'Veg Manchurian'],
+      ['Jeera Rice', 'Fried Rice'],
+      ['Semiyan Kheer', 'Rice Kheer'],
+    ]
+  );
+
+  // Verify Sunday Dinner does NOT split "&" and preserves Egg Bhurji monthly condition
+  const sunDinnerAlt = altGroups.find((g) => g.day === 'Sunday' && g.slot === 'dinner');
+  assert.ok(sunDinnerAlt);
+  assert.strictEqual(sunDinnerAlt.resolved.options.length, 2);
+  assert.strictEqual(sunDinnerAlt.resolved.options[0].name, 'Paneer & Egg Curry (2 Pcs)');
+  assert.strictEqual(sunDinnerAlt.resolved.options[1].name, 'Egg Bhurji');
+  assert.strictEqual(sunDinnerAlt.resolved.options[1].servingCondition, 'Once a month');
+
+  // Verify none are pre-confirmed in the recurring template
+  altGroups.forEach((g) => {
+    assert.strictEqual(g.resolved.confirmedOptionId, undefined, 'Recurring template must not pre-confirm alternatives');
+  });
+});
+
+// Scenario 9: Backward compatibility + confirmation stripping when saving recurring menu
+test('Scenario 9: Legacy "/" dish resolves cleanly & recurring extraction strips date confirmations', () => {
+  const legacyDish = {
+    id: 'legacy-1',
+    name: 'Paneer & Egg Curry (2 Pcs) / Egg Bhurji (Once a Month)',
+    isVegetarian: false,
+  };
+  const resolved = resolveDishStructure(legacyDish);
+  assert.strictEqual(resolved.itemType, 'alternative');
+  assert.strictEqual(resolved.options.length, 2);
+  assert.strictEqual(resolved.options[0].name, 'Paneer & Egg Curry (2 Pcs)');
+  assert.strictEqual(resolved.options[1].name, 'Egg Bhurji');
+  assert.strictEqual(resolved.options[1].servingCondition, 'Once a month');
+
+  // Confirm an alternative on a specific date, then extract recurring template
+  const menu = buildWeekMenuForDate('2026-12-14');
+  const wedLunch = menu.days['2026-12-16'].find((m) => m.slotId === 'lunch');
+  const alt = wedLunch.dishes.find((d) => d.itemType === 'alternative');
+  alt.confirmedOptionId = alt.options[0].id;
+  alt.confirmedDishName = alt.options[0].name;
+
+  const extracted = extractRecurringDaysFromWeekMenu(menu);
+  const extractedWedLunch = extracted.Wednesday.find((m) => m.slotId === 'lunch');
+  const extractedAlt = extractedWedLunch.dishes.find((d) => d.itemType === 'alternative');
+  assert.strictEqual(extractedAlt.confirmedOptionId, undefined, 'Recurring template must strip confirmedOptionId');
+  assert.strictEqual(extractedAlt.confirmedDishName, undefined, 'Recurring template must strip confirmedDishName');
+});
+
+// Scenario 10: OCR "/" detection flags alternative groups and does NOT split "&"
+test('Scenario 10: OCR detects "/" as structured alternative group without splitting "&"', () => {
+  const ocr = parseMenuTextToWeek(
+    'Sunday\nDinner\nPaneer & Egg Curry (2 Pcs) / Egg Bhurji (Once a Month)',
+    [
+      { text: 'Sunday', confidence: 95 },
+      { text: 'Dinner', confidence: 95 },
+      { text: 'Paneer & Egg Curry (2 Pcs) / Egg Bhurji (Once a Month)', confidence: 92 },
+    ],
+    '2026-12-14'
+  );
+  const sunDinner = ocr.menu.days['2026-12-20'].find((m) => m.slotId === 'dinner');
+  assert.strictEqual(sunDinner.dishes.length, 1);
+  assert.strictEqual(sunDinner.dishes[0].itemType, 'alternative');
+  assert.strictEqual(sunDinner.dishes[0].needsReview, true, 'Detected "/" alternative must require admin review');
+  assert.strictEqual(sunDinner.dishes[0].options[0].name, 'Paneer & Egg Curry (2 Pcs)');
+  assert.strictEqual(sunDinner.dishes[0].options[1].name, 'Egg Bhurji');
+  assert.strictEqual(sunDinner.dishes[0].options[1].servingCondition, 'Once a month');
 });
 
 console.log(`\n========================================`);
