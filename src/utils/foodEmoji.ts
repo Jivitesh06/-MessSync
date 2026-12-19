@@ -16,7 +16,7 @@ const EXACT_AND_KEYWORD_RULES: Array<{ test: RegExp; emoji: string }> = [
   { test: /\bmilk\b|\bcornflakes\b|\bcorn flakes\b|\bchaas\b|\blassi\b/i, emoji: '🥛' },
 
   // Desserts / sweets
-  { test: /\bgulab jamun\b|\bjamun\b|\brash?gulla\b|\bjalebi\b|\bsweet\b|\bhalwa\b|\bkheer\b|\bcustard\b|\bpudding\b|\bice cream\b/i, emoji: '🍮' },
+  { test: /\bgulab jamun\b|\bjamun\b|\brash?gulla\b|\bjalebi\b|\bsweet daliya\b|\bhalwa\b|\bkheer\b|\bcustard\b|\bpudding\b|\bice cream\b/i, emoji: '🍮' },
 
   // Breads & parathas
   { test: /\bsandwich\b|\bcoleslaw\b|\bbread butter\b|\bbread\b|\btoast\b/i, emoji: '🥪' },
@@ -28,7 +28,9 @@ const EXACT_AND_KEYWORD_RULES: Array<{ test: RegExp; emoji: string }> = [
   { test: /\bpasta\b|\bmacaroni\b|\bnoodles\b|\bchowmein\b|\bmaggi\b/i, emoji: '🍝' },
   { test: /\bchips\b|\bchilli potato\b|\bchili potato\b|\bfries\b|\bfinger\b/i, emoji: '🍟' },
   { test: /\bbiscuit\b|\bcookie\b/i, emoji: '🍪' },
-  { test: /\bbhelpuri\b|\bbhel\b|\bnamkeen\b|\bpoha\b|\bupma\b|\bdaliya\b|\bchat\b|\bchaat\b/i, emoji: '🍿' },
+  { test: /\bnamkeen\b/i, emoji: '🥨' },
+  { test: /\bpoha\b|\bupma\b|\bdaliya\b|\bbhelpuri\b|\bbhel\b/i, emoji: '🥣' },
+  { test: /\bchana chat\b|\bchaat\b|\bchat\b/i, emoji: '🥗' },
 
   // Fruit
   { test: /\bfruit\b|\bapple\b|\bbanana\b|\bmango\b|\borange\b/i, emoji: '🍎' },

@@ -13,9 +13,8 @@ interface HomePageProps {
 }
 
 /**
- * Simplified Today landing screen:
- * 1. Primary current or next upcoming meal (with FoodGrid tiles).
- * 2. Remaining upcoming meals in chronological order (no completed meals, no duplicates).
+ * Today screen — opens directly with the current or next upcoming meal below
+ * the native iOS safe area, followed by remaining upcoming meals chronologically.
  */
 export const HomePage: React.FC<HomePageProps> = ({
   weekMenu,
@@ -32,8 +31,8 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   if (!primaryMeal) {
     return (
-      <div className="py-12 text-center">
-        <p className="text-sm text-slate-500 dark:text-slate-400">
+      <div className="py-16 text-center">
+        <p className="text-[15px] text-[var(--text-secondary)]">
           No menu published yet.
         </p>
       </div>
@@ -45,8 +44,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     : formatFriendlyDate(primaryMeal.date);
 
   return (
-    <div className="space-y-6 pb-24">
-      {/* Primary current or upcoming meal */}
+    <div className="space-y-6 pb-tab-bar">
       <section aria-label="Current meal">
         <MealSection
           meal={primaryMeal}
@@ -60,14 +58,13 @@ export const HomePage: React.FC<HomePageProps> = ({
         />
       </section>
 
-      {/* Remaining upcoming meals in chronological order */}
       {upcomingMeals.length > 0 && (
         <section aria-label="Upcoming meals" className="space-y-3">
-          <h3 className="text-sm font-semibold text-slate-500 dark:text-slate-400 px-1">
+          <h3 className="text-[13px] font-semibold uppercase tracking-[0.04em] text-[var(--text-secondary)] px-1">
             {upcomingMeals[0].date !== todayStr ? 'Tomorrow' : 'Later today'}
           </h3>
 
-          <div className="space-y-3">
+          <div className="space-y-3.5">
             {upcomingMeals.map((meal) => {
               const rollsIntoTomorrow = meal.date !== todayStr;
               return (
@@ -92,7 +89,6 @@ export const HomePage: React.FC<HomePageProps> = ({
         </section>
       )}
 
-      {/* Rating Modal */}
       <RatingModal
         meal={selectedMealForRating}
         isOpen={Boolean(selectedMealForRating)}

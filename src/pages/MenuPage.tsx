@@ -6,7 +6,7 @@ import { MealSection } from '@/components/student/MealSection';
 import { FoodGrid } from '@/components/student/FoodGrid';
 import { MessGuidelinesCard } from '@/components/student/MessGuidelinesCard';
 import { RatingModal } from '@/components/student/RatingModal';
-import { formatFriendlyDate, formatTime12h, getTodayIST } from '@/utils/dateUtils';
+import { formatTime12h, getTodayIST } from '@/utils/dateUtils';
 import { ChevronDown, ChevronUp, Search } from 'lucide-react';
 
 interface MenuPageProps {
@@ -19,8 +19,8 @@ interface MenuPageProps {
 }
 
 /**
- * Dedicated Menu page containing complete Day and Week views from one shared Firestore source.
- * Uses expandable weekday sections for Week view (zero horizontal-scroll tables on mobile).
+ * Apple-inspired Menu page with large title, native Day | Week segmented control,
+ * crisp 7-day selector, shared FoodGrid tiles, and expandable weekday sections.
  */
 export const MenuPage: React.FC<MenuPageProps> = ({
   weekMenu,
@@ -71,53 +71,58 @@ export const MenuPage: React.FC<MenuPageProps> = ({
   const mealsForDate = weekMenu.days[selectedDate] || [];
 
   return (
-    <div className="space-y-4 pb-24">
-      {/* Top Controls: Search + Day/Week Segmented Control */}
-      <div className="flex items-center gap-2">
+    <div className="space-y-4 pb-tab-bar">
+      {/* Large iOS Page Title + Native Search Trigger */}
+      <div className="flex items-center justify-between gap-3 pt-0.5">
+        <h1 className="text-[32px] font-bold tracking-[-0.03em] text-[var(--text-primary)] leading-none">
+          Menu
+        </h1>
+
         <button
           type="button"
           onClick={onOpenSearch}
-          className="flex-1 min-w-0 flex items-center gap-2 h-10 px-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-slate-400 dark:text-slate-500 hover:border-slate-300 dark:hover:border-slate-700 transition-colors"
+          aria-label="Search dishes"
+          className="w-9 h-9 rounded-full bg-[var(--surface-primary)] shadow-[var(--shadow-card)] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] ios-press"
         >
-          <Search className="w-4 h-4 shrink-0" />
-          <span className="text-sm truncate">Search dishes</span>
+          <Search className="w-[17px] h-[17px]" />
         </button>
-
-        <div
-          role="tablist"
-          aria-label="Menu view mode"
-          className="inline-flex items-center bg-slate-200/70 dark:bg-slate-800 p-1 rounded-2xl shrink-0"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={viewMode === 'day'}
-            onClick={() => setViewMode('day')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
-              viewMode === 'day'
-                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                : 'text-slate-600 dark:text-slate-400'
-            }`}
-          >
-            Day
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={viewMode === 'week'}
-            onClick={() => setViewMode('week')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
-              viewMode === 'week'
-                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
-                : 'text-slate-600 dark:text-slate-400'
-            }`}
-          >
-            Week
-          </button>
-        </div>
       </div>
 
-      {/* Horizontal Mon–Sun Date Selector */}
+      {/* Native iOS Segmented Control */}
+      <div
+        role="tablist"
+        aria-label="Menu view mode"
+        className="grid grid-cols-2 bg-[var(--surface-tertiary)] p-[3px] rounded-[11px]"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={viewMode === 'day'}
+          onClick={() => setViewMode('day')}
+          className={`h-[32px] rounded-[9px] text-[13px] font-semibold transition-all duration-150 ${
+            viewMode === 'day'
+              ? 'bg-[var(--surface-primary)] text-[var(--text-primary)] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+              : 'text-[var(--text-secondary)]'
+          }`}
+        >
+          Day
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={viewMode === 'week'}
+          onClick={() => setViewMode('week')}
+          className={`h-[32px] rounded-[9px] text-[13px] font-semibold transition-all duration-150 ${
+            viewMode === 'week'
+              ? 'bg-[var(--surface-primary)] text-[var(--text-primary)] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+              : 'text-[var(--text-secondary)]'
+          }`}
+        >
+          Week
+        </button>
+      </div>
+
+      {/* Date Selector */}
       <DaySelector
         dates={availableDates}
         selectedDate={selectedDate}
@@ -130,10 +135,10 @@ export const MenuPage: React.FC<MenuPageProps> = ({
 
       {/* DAY VIEW */}
       {viewMode === 'day' && (
-        <div className="space-y-3">
+        <div key={selectedDate} className="space-y-3.5 ios-fade-in">
           {mealsForDate.length === 0 ? (
-            <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 text-center border border-slate-200/75 dark:border-slate-800">
-              <p className="text-sm text-slate-500 dark:text-slate-400">
+            <div className="bg-[var(--surface-primary)] rounded-[20px] p-8 text-center shadow-[var(--shadow-card)]">
+              <p className="text-[14px] text-[var(--text-secondary)]">
                 No menu published for this date.
               </p>
             </div>
@@ -152,9 +157,9 @@ export const MenuPage: React.FC<MenuPageProps> = ({
         </div>
       )}
 
-      {/* WEEK VIEW: Expandable Weekday Sections (no horizontal scrolling tables) */}
+      {/* WEEK VIEW: Expandable Weekday Sections */}
       {viewMode === 'week' && (
-        <div className="space-y-2.5">
+        <div className="space-y-2.5 ios-fade-in">
           {availableDates.map((dateStr) => {
             const meals = weekMenu.days[dateStr] || [];
             const isToday = dateStr === todayStr;
@@ -169,52 +174,44 @@ export const MenuPage: React.FC<MenuPageProps> = ({
             return (
               <section
                 key={dateStr}
-                className={`rounded-2xl border overflow-hidden transition-colors ${
-                  isToday
-                    ? 'bg-white dark:bg-slate-900 border-chitkara/40'
-                    : 'bg-white dark:bg-slate-900 border-slate-200/75 dark:border-slate-800'
-                }`}
+                className="rounded-[20px] bg-[var(--surface-primary)] shadow-[var(--shadow-card)] overflow-hidden"
               >
                 <button
                   type="button"
                   onClick={() => setExpandedDay(isExpanded ? '' : dateStr)}
                   aria-expanded={isExpanded}
-                  className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition-colors"
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left ios-press"
                 >
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-[15px] font-semibold text-slate-900 dark:text-white truncate">
+                    <span className="text-[16px] font-semibold text-[var(--text-primary)] tracking-[-0.01em] truncate">
                       {weekdayTitle}
                     </span>
                     {isToday && (
-                      <span className="text-[11px] font-semibold text-chitkara dark:text-red-300 bg-red-50 dark:bg-red-950/50 px-2 py-0.5 rounded-full shrink-0">
+                      <span className="text-[11px] font-semibold text-[var(--accent)] bg-[var(--accent-soft)] px-2 py-0.5 rounded-full shrink-0">
                         Today
                       </span>
                     )}
                   </div>
                   {isExpanded ? (
-                    <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
+                    <ChevronUp className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
                   ) : (
-                    <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+                    <ChevronDown className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
                   )}
                 </button>
 
                 {isExpanded && (
-                  <div className="px-3.5 pb-4 pt-1 space-y-4 border-t border-slate-100 dark:border-slate-800">
+                  <div className="px-4 pb-4 pt-1 space-y-4 border-t border-[var(--separator)] ios-fade-in">
                     {meals.map((meal) => (
-                      <div key={meal.id} className="space-y-2 pt-2">
+                      <div key={meal.id} className="space-y-2.5 pt-2.5">
                         <div className="flex items-baseline justify-between gap-2">
-                          <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                          <h3 className="text-[15px] font-semibold text-[var(--text-primary)] tracking-[-0.01em]">
                             {meal.name}
                           </h3>
-                          <span className="text-xs text-slate-500 dark:text-slate-400 shrink-0">
+                          <span className="text-[12px] text-[var(--text-secondary)] tabular-nums shrink-0">
                             {formatTime12h(meal.startTime)} – {formatTime12h(meal.endTime)}
                           </span>
                         </div>
-                        <FoodGrid
-                          dishes={meal.dishes}
-                          isToday={isToday}
-                          compact
-                        />
+                        <FoodGrid dishes={meal.dishes} isToday={isToday} compact />
                       </div>
                     ))}
                   </div>
@@ -225,10 +222,8 @@ export const MenuPage: React.FC<MenuPageProps> = ({
         </div>
       )}
 
-      {/* Single Collapsible Guidelines Note (explains "/" alternate-week availability once) */}
       <MessGuidelinesCard guidelines={weekMenu.guidelines} />
 
-      {/* Rating Modal */}
       <RatingModal
         meal={selectedMealForRating}
         isOpen={Boolean(selectedMealForRating)}

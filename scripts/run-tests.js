@@ -382,6 +382,10 @@ test('Scenario 13: Food emoji mapping returns deterministic relevant emojis and 
   assert.strictEqual(getFoodEmoji('Veg Pasta'), '🍝');
   assert.strictEqual(getFoodEmoji('Gulab Jamun'), '🍮');
   assert.strictEqual(getFoodEmoji('Chips'), '🍟');
+  assert.strictEqual(getFoodEmoji('Poha'), '🥣');
+  assert.strictEqual(getFoodEmoji('Sweet Daliya'), '🍮');
+  assert.strictEqual(getFoodEmoji('Black Chana Chat'), '🥗');
+  assert.strictEqual(getFoodEmoji('Namkeen'), '🥨');
   assert.strictEqual(getFoodEmoji('Mystery Chef Dish'), DEFAULT_FOOD_EMOJI);
   assert.strictEqual(getFoodEmoji('Dal Makhani'), getFoodEmoji('Dal Makhani'));
 });

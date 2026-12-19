@@ -11,8 +11,10 @@ interface FoodTileProps {
 }
 
 /**
- * Individual rounded rectangular food tile with a relevant emoji and full dish name.
- * Never truncates dish names and preserves non-vegetarian / egg identification.
+ * Apple-inspired individual food tile:
+ * - Soft borderless secondary surface with balanced padding and corner radius.
+ * - Consistent emoji positioning & crisp SF Pro dish typography (never truncated).
+ * - Preserves non-vegetarian / egg indicators where relevant.
  */
 export const FoodTile: React.FC<FoodTileProps> = ({
   dish,
@@ -25,18 +27,20 @@ export const FoodTile: React.FC<FoodTileProps> = ({
 
   return (
     <div
-      className={`flex flex-col justify-start rounded-2xl border transition-colors min-w-0 ${
-        compact ? 'p-2.5 gap-1 rounded-[14px]' : 'p-3 sm:p-3.5 gap-1.5 rounded-[16px]'
+      className={`flex flex-col justify-between min-w-0 ${
+        compact
+          ? 'min-h-[72px] p-3 rounded-[14px] gap-1.5'
+          : 'min-h-[90px] p-3.5 sm:p-4 rounded-[16px] gap-2'
       } ${
         dish.needsReview && showReviewBadge
-          ? 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-300/90 dark:border-amber-700/70'
-          : 'bg-slate-50/90 dark:bg-slate-800/75 border-slate-200/70 dark:border-slate-700/70'
+          ? 'bg-[var(--alt-bg)] border border-[var(--alt-border)]'
+          : 'bg-[var(--surface-secondary)] shadow-[var(--shadow-tile)]'
       }`}
       title={dish.servingNote || condition || undefined}
     >
-      <div className="flex items-start justify-between gap-1.5">
+      <div className="flex items-start justify-between gap-2">
         <span
-          className={`${compact ? 'text-[22px]' : 'text-[26px] sm:text-[28px]'} leading-none select-none`}
+          className={`${compact ? 'text-[23px]' : 'text-[28px]'} leading-none select-none`}
           aria-hidden="true"
         >
           {emoji}
@@ -44,35 +48,37 @@ export const FoodTile: React.FC<FoodTileProps> = ({
 
         {!dish.isVegetarian && (
           <span
-            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-red-50 dark:bg-red-950/70 border border-red-200 dark:border-red-800 text-[10px] font-semibold text-red-700 dark:text-red-300 shrink-0"
+            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-red-500/10 text-[10px] font-semibold text-[var(--accent)] shrink-0"
             title="Contains egg / non-vegetarian"
           >
-            <span className="w-1.5 h-1.5 rounded-full bg-red-600 dark:bg-red-400" />
+            <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" />
             Non-veg
           </span>
         )}
       </div>
 
-      <p
-        className={`${
-          compact ? 'text-[13px] leading-snug' : 'text-[14px] sm:text-[15px] leading-snug'
-        } font-medium text-slate-900 dark:text-slate-100 break-words`}
-      >
-        {dish.name}
-      </p>
+      <div className="space-y-0.5 min-w-0">
+        <p
+          className={`${
+            compact ? 'text-[13.5px]' : 'text-[15px]'
+          } font-medium text-[var(--text-primary)] tracking-[-0.01em] leading-[1.28] break-words`}
+        >
+          {dish.name}
+        </p>
 
-      {condition && (
-        <span className="text-[11px] font-medium text-chitkara dark:text-red-300 leading-tight">
-          {condition}
-        </span>
-      )}
+        {condition && (
+          <p className="text-[11px] font-medium text-[var(--accent)] leading-tight">
+            {condition}
+          </p>
+        )}
 
-      {showReviewBadge && dish.needsReview && (
-        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
-          <AlertCircle className="w-3 h-3 shrink-0" />
-          <span>{dish.reviewNote || 'Needs review'}</span>
-        </span>
-      )}
+        {showReviewBadge && dish.needsReview && (
+          <p className="inline-flex items-center gap-1 text-[10px] font-medium text-[var(--alt-label)] pt-0.5">
+            <AlertCircle className="w-3 h-3 shrink-0" />
+            <span>{dish.reviewNote || 'Needs review'}</span>
+          </p>
+        )}
+      </div>
     </div>
   );
 };

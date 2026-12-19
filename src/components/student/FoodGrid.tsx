@@ -13,8 +13,8 @@ interface FoodGridProps {
 
 /**
  * Responsive Food Tile Grid:
- * - 2 columns on mobile, 3 columns on larger screens.
- * - Alternative "/" dish groups span the full width cleanly.
+ * - 2 balanced columns on mobile, 3 on tablet/desktop.
+ * - Alternative "/" groups span the full width cleanly inside the grid.
  */
 export const FoodGrid: React.FC<FoodGridProps> = ({
   dishes,
@@ -24,7 +24,7 @@ export const FoodGrid: React.FC<FoodGridProps> = ({
 }) => {
   if (!dishes || dishes.length === 0) {
     return (
-      <p className="text-sm text-slate-400 dark:text-slate-500 py-2">
+      <p className="text-[14px] text-[var(--text-secondary)] py-2">
         No dishes listed for this meal.
       </p>
     );
@@ -33,7 +33,7 @@ export const FoodGrid: React.FC<FoodGridProps> = ({
   return (
     <div
       className={`grid grid-cols-2 sm:grid-cols-3 ${
-        compact ? 'gap-2' : 'gap-2.5 sm:gap-3'
+        compact ? 'gap-2.5' : 'gap-2.5 sm:gap-3'
       }`}
     >
       {dishes.map((dish) => {

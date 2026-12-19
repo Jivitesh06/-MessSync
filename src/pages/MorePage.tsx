@@ -10,9 +10,9 @@ interface MorePageProps {
 }
 
 /**
- * Simplified More page with strictly two sections:
- * A. Mess Timings (from centralized configuration)
- * B. Administrator Login
+ * iOS Settings-inspired More page containing strictly:
+ * 1. Mess Timings (from centralized config)
+ * 2. Administrator Login
  */
 export const MorePage: React.FC<MorePageProps> = ({
   onOpenAdminLogin,
@@ -33,23 +33,27 @@ export const MorePage: React.FC<MorePageProps> = ({
   ];
 
   return (
-    <div className="space-y-6 pb-24">
+    <div className="space-y-6 pb-tab-bar">
+      <h1 className="text-[32px] font-bold tracking-[-0.03em] text-[var(--text-primary)] leading-none pt-0.5">
+        More
+      </h1>
+
       {/* Section A: Mess Timings */}
-      <section className="space-y-2.5">
-        <h2 className="text-sm font-semibold text-slate-500 dark:text-slate-400 px-1">
-          Mess Timings
+      <section className="space-y-2">
+        <h2 className="text-[13px] font-semibold uppercase tracking-[0.04em] text-[var(--text-secondary)] px-1">
+          Mess timings
         </h2>
 
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
+        <div className="bg-[var(--surface-primary)] rounded-[18px] shadow-[var(--shadow-card)] divide-y divide-[var(--separator)] overflow-hidden">
           {rows.map((row) => (
             <div
               key={row.label}
               className="px-4 py-3.5 flex items-center justify-between gap-3"
             >
-              <span className="text-[15px] font-medium text-slate-900 dark:text-slate-100">
+              <span className="text-[16px] font-medium text-[var(--text-primary)] tracking-[-0.01em]">
                 {row.label}
               </span>
-              <span className="text-sm text-slate-600 dark:text-slate-300 tabular-nums shrink-0">
+              <span className="text-[15px] text-[var(--text-secondary)] tabular-nums shrink-0">
                 {formatTime12h(row.start)} – {formatTime12h(row.end)}
               </span>
             </div>
@@ -58,41 +62,41 @@ export const MorePage: React.FC<MorePageProps> = ({
       </section>
 
       {/* Section B: Administrator Login */}
-      <section className="space-y-2.5">
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
+      <section>
+        <div className="bg-[var(--surface-primary)] rounded-[18px] shadow-[var(--shadow-card)] divide-y divide-[var(--separator)] overflow-hidden">
           {isAdmin ? (
             <>
               <button
                 type="button"
                 onClick={onNavigateToAdmin}
-                className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
+                className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left ios-press"
               >
-                <span className="text-[15px] font-medium text-slate-900 dark:text-slate-100">
+                <span className="text-[16px] font-medium text-[var(--text-primary)] tracking-[-0.01em]">
                   Admin Dashboard
                 </span>
-                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                <ChevronRight className="w-[18px] h-[18px] text-[var(--text-tertiary)] shrink-0" />
               </button>
               <button
                 type="button"
                 onClick={async () => {
                   await authService.logout();
                 }}
-                className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors text-chitkara dark:text-red-400"
+                className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left text-[var(--accent)] ios-press"
               >
-                <span className="text-[15px] font-medium">Sign out</span>
-                <LogOut className="w-4 h-4 shrink-0" />
+                <span className="text-[16px] font-medium">Sign out</span>
+                <LogOut className="w-[17px] h-[17px] shrink-0" />
               </button>
             </>
           ) : (
             <button
               type="button"
               onClick={onOpenAdminLogin}
-              className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
+              className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left ios-press"
             >
-              <span className="text-[15px] font-medium text-slate-900 dark:text-slate-100">
+              <span className="text-[16px] font-medium text-[var(--text-primary)] tracking-[-0.01em]">
                 Administrator Login
               </span>
-              <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+              <ChevronRight className="w-[18px] h-[18px] text-[var(--text-tertiary)] shrink-0" />
             </button>
           )}
         </div>

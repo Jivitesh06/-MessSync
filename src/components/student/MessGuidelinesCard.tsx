@@ -15,26 +15,26 @@ export const MessGuidelinesCard: React.FC<MessGuidelinesCardProps> = ({
   const items = guidelines && guidelines.length > 0 ? guidelines : OFFICIAL_MESS_GUIDELINES;
 
   return (
-    <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/75 dark:border-slate-800 overflow-hidden">
+    <section className="bg-[var(--surface-primary)] rounded-[18px] shadow-[var(--shadow-card)] overflow-hidden">
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
-        className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition-colors"
+        className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left ios-press"
       >
-        <span className="text-sm font-medium text-slate-700 dark:text-slate-200">
+        <span className="text-[15px] font-medium text-[var(--text-primary)]">
           Mess guidelines
         </span>
         {open ? (
-          <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
+          <ChevronUp className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
         ) : (
-          <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+          <ChevronDown className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
         )}
       </button>
 
       {open && (
-        <div className="px-4 pb-4 pt-1 border-t border-slate-100 dark:border-slate-800">
-          <ul className="space-y-2 mt-2 list-disc list-inside text-[13px] text-slate-600 dark:text-slate-300 leading-relaxed">
+        <div className="px-4 pb-4 pt-1 border-t border-[var(--separator)] ios-fade-in">
+          <ul className="space-y-2 mt-2 list-disc list-inside text-[13.5px] text-[var(--text-secondary)] leading-relaxed">
             {items.map((rule, idx) => (
               <li key={idx}>{rule}</li>
             ))}

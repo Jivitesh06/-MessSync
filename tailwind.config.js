@@ -4,7 +4,7 @@ export default {
     "./index.html",
     "./src/**/*.{js,ts,jsx,tsx}",
   ],
-  darkMode: 'class',
+  darkMode: 'media',
   theme: {
     extend: {
       colors: {
@@ -19,35 +19,48 @@ export default {
           700: '#b91c1c',
           800: '#991b1b',
           900: '#7f1d1d',
-          DEFAULT: '#E31B23',
-          dark: '#B91218',
+          DEFAULT: '#D71920',
+          dark: '#B51218',
         },
-        surface: {
-          light: '#F8FAFC',
-          card: '#FFFFFF',
-          border: '#E2E8F0',
-          muted: '#64748B',
-          dark: '#0F172A',
-        }
+        ios: {
+          bg: 'var(--bg-main)',
+          surface: 'var(--surface-primary)',
+          secondary: 'var(--surface-secondary)',
+          tertiary: 'var(--surface-tertiary)',
+          label: 'var(--text-primary)',
+          'label-secondary': 'var(--text-secondary)',
+          'label-tertiary': 'var(--text-tertiary)',
+          separator: 'var(--separator)',
+          accent: 'var(--accent)',
+          'accent-soft': 'var(--accent-soft)',
+          'alt-bg': 'var(--alt-bg)',
+          'alt-border': 'var(--alt-border)',
+          'alt-label': 'var(--alt-label)',
+        },
       },
       fontFamily: {
-        sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+        sans: [
+          '-apple-system',
+          'BlinkMacSystemFont',
+          '"SF Pro Display"',
+          '"SF Pro Text"',
+          'system-ui',
+          'sans-serif',
+        ],
+      },
+      borderRadius: {
+        'ios-card': '22px',
+        'ios-tile': '16px',
+        'ios-control': '12px',
       },
       boxShadow: {
-        'subtle': '0 1px 3px 0 rgb(0 0 0 / 0.05), 0 1px 2px -1px rgb(0 0 0 / 0.05)',
-        'elevated': '0 4px 6px -1px rgb(0 0 0 / 0.07), 0 2px 4px -2px rgb(0 0 0 / 0.07)',
-        'glow-red': '0 0 20px -3px rgba(227, 27, 35, 0.25)',
+        'subtle': '0 1px 2px rgba(0, 0, 0, 0.03), 0 4px 14px rgba(0, 0, 0, 0.03)',
+        'elevated': '0 4px 20px rgba(0, 0, 0, 0.06)',
+        'ios-card': 'var(--shadow-card)',
+        'ios-tile': 'var(--shadow-tile)',
+        'ios-sheet': '0 -8px 36px rgba(0, 0, 0, 0.14)',
       },
-      keyframes: {
-        pulseSubtle: {
-          '0%, 100%': { opacity: '1', transform: 'scale(1)' },
-          '50%': { opacity: '0.85', transform: 'scale(1.02)' },
-        }
-      },
-      animation: {
-        'pulse-subtle': 'pulseSubtle 2.5s cubic-bezier(0.4, 0, 0.6, 1) infinite',
-      }
     },
   },
   plugins: [],
-}
+};

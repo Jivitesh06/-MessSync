@@ -18,11 +18,11 @@ interface RatingModalProps {
 }
 
 const STAR_LABELS: Record<number, string> = {
-  5: 'Exceptional! Loved it',
-  4: 'Great and tasty',
-  3: 'Average mess meal',
-  2: 'Below expectations',
-  1: 'Very poor quality',
+  5: 'Loved it',
+  4: 'Pretty good',
+  3: 'Average',
+  2: 'Below average',
+  1: 'Poor',
 };
 
 export const RatingModal: React.FC<RatingModalProps> = ({
@@ -127,12 +127,12 @@ export const RatingModal: React.FC<RatingModalProps> = ({
 
       if (res.isOfflinePending) {
         setSuccessMessage(
-          'Saved as pending offline. It will not count in the public average until confirmed when you reconnect.'
+          'Saved offline. It will sync once you reconnect.'
         );
       } else if (res.isEdit) {
-        setSuccessMessage('Your rating was updated! Thanks for keeping the feedback accurate.');
+        setSuccessMessage('Your rating was updated.');
       } else {
-        setSuccessMessage('Thank you! Your confirmed rating is now live.');
+        setSuccessMessage('Thanks for your feedback!');
       }
 
       onRatingSubmitted?.(meal.id);
@@ -141,7 +141,7 @@ export const RatingModal: React.FC<RatingModalProps> = ({
         submitLockRef.current = false;
         setIsSubmitting(false);
         onClose();
-      }, 1300);
+      }, 1200);
     } catch (err: any) {
       console.error('[RatingModal] Submit failed:', err);
       setErrorMessage(getFriendlyRatingError(err));
@@ -155,113 +155,102 @@ export const RatingModal: React.FC<RatingModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/40 backdrop-blur-[2px] ios-backdrop-in"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="rating-modal-title"
     >
       <div
-        className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-2xl shadow-xl border border-slate-200/90 dark:border-slate-700/80 overflow-hidden max-h-[90dvh] flex flex-col"
+        className="w-full max-w-lg bg-[var(--surface-primary)] rounded-t-[26px] sm:rounded-[24px] shadow-[var(--shadow-ios-sheet)] overflow-hidden max-h-[90dvh] flex flex-col ios-sheet-up"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Drag handle for mobile bottom sheet feel */}
-        <div className="sm:hidden flex justify-center pt-2 pb-0.5">
-          <span className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700" />
+        {/* iOS grabber */}
+        <div className="sm:hidden flex justify-center pt-2.5 pb-1 shrink-0">
+          <span className="w-9 h-[5px] rounded-full bg-[var(--surface-tertiary)]" />
         </div>
 
-        {/* Header */}
-        <div className="px-4 py-3 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+        {/* Sheet Header */}
+        <div className="px-5 py-3 border-b border-[var(--separator)] flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
-            <span className="text-[11px] font-semibold text-chitkara uppercase tracking-wider block truncate">
-              {formatFriendlyDate(meal.date)} • {meal.name}
-            </span>
+            <p className="text-[12px] font-medium text-[var(--text-secondary)] truncate">
+              {formatFriendlyDate(meal.date)} · {meal.name}
+            </p>
             <h3
               id="rating-modal-title"
-              className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white tracking-tight"
+              className="text-[19px] font-bold text-[var(--text-primary)] tracking-[-0.02em]"
             >
-              {existingRating ? 'Update Your Rating' : 'Rate Meal'}
+              {existingRating ? 'Update Rating' : 'Rate Meal'}
             </h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close rating modal"
-            className="p-2 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
+            aria-label="Close"
+            className="w-8 h-8 rounded-full bg-[var(--surface-secondary)] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] ios-press shrink-0"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Scrollable Content */}
-        <div className="p-4 sm:p-5 pb-[max(1rem,env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain space-y-4">
+        {/* Scrollable Sheet Body */}
+        <div className="px-5 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain scroll-container space-y-5">
           {!eligibility.eligible ? (
             <div className="py-8 text-center space-y-3">
-              <div className="w-12 h-12 rounded-2xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto">
+              <div className="w-12 h-12 rounded-2xl bg-[var(--surface-secondary)] text-[var(--text-secondary)] flex items-center justify-center mx-auto">
                 <Clock className="w-6 h-6" />
               </div>
               <div className="space-y-1">
-                <h4 className="text-base font-extrabold text-slate-900 dark:text-white">
+                <h4 className="text-[17px] font-semibold text-[var(--text-primary)]">
                   Rating opens when the meal starts.
                 </h4>
-                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-xs mx-auto">
-                  {meal.name} is scheduled for {formatFriendlyDate(meal.date)} at{' '}
-                  {formatTime12h(meal.startTime)} – {formatTime12h(meal.endTime)} (IST).
+                <p className="text-[14px] text-[var(--text-secondary)] max-w-xs mx-auto">
+                  {meal.name} starts at {formatTime12h(meal.startTime)}.
                 </p>
               </div>
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="px-5 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-bold active-press"
-                >
-                  Got It
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                className="mt-2 px-6 py-2.5 rounded-full bg-[var(--text-primary)] text-[var(--surface-primary)] text-[14px] font-semibold ios-press"
+              >
+                Done
+              </button>
             </div>
           ) : successMessage ? (
-            <div className="py-8 text-center space-y-3">
-              <div className="w-12 h-12 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
-                <Check className="w-6 h-6 stroke-[3]" />
+            <div className="py-10 text-center space-y-3 ios-fade-in">
+              <div className="w-12 h-12 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
+                <Check className="w-6 h-6 stroke-[2.8]" />
               </div>
-              <h4 className="text-lg font-bold text-slate-900 dark:text-white">
-                {isOffline ? 'Saved Offline' : 'Rating Confirmed!'}
+              <h4 className="text-[18px] font-semibold text-[var(--text-primary)]">
+                {isOffline ? 'Saved Offline' : 'Done'}
               </h4>
-              <p className="text-sm text-slate-600 dark:text-slate-300 max-w-xs mx-auto">
+              <p className="text-[14px] text-[var(--text-secondary)] max-w-xs mx-auto">
                 {successMessage}
               </p>
             </div>
           ) : isLoadingExisting ? (
-            <div className="py-10 flex flex-col items-center justify-center gap-2 text-slate-500 dark:text-slate-400">
-              <Loader2 className="w-6 h-6 animate-spin text-chitkara" />
-              <p className="text-xs font-medium">Checking your previous rating...</p>
+            <div className="py-12 flex flex-col items-center justify-center gap-2.5 text-[var(--text-secondary)]">
+              <Loader2 className="w-5 h-5 animate-spin text-[var(--accent)]" />
+              <p className="text-[13px]">Loading your rating...</p>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} className="space-y-5">
               {errorMessage && (
-                <div className="flex items-start gap-2 p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-800 dark:text-red-200">
-                  <AlertCircle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+                <div className="flex items-start gap-2 p-3 rounded-[14px] bg-red-500/10 text-[13px] text-[var(--accent)]">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>{errorMessage}</span>
                 </div>
               )}
 
-              {/* Edit notice */}
               {existingRating && (
-                <div className="flex items-start gap-2 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/80 text-xs text-amber-900 dark:text-amber-200">
-                  <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                  <div>
-                    <span className="font-bold">You already rated this meal.</span> Saving will
-                    update your existing rating without increasing the rating count.
-                  </div>
-                </div>
+                <p className="text-[12px] text-[var(--text-secondary)] text-center">
+                  Editing your previous rating for this meal.
+                </p>
               )}
 
-              {/* Star Selector */}
+              {/* Stars */}
               <div className="text-center py-1">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
-                  Tap to rate (1 to 5 stars)
-                </p>
-                <div className="flex items-center justify-center gap-1.5 sm:gap-2">
+                <div className="flex items-center justify-center gap-1.5">
                   {[1, 2, 3, 4, 5].map((val) => {
                     const isFilled = activeStarValue >= val;
                     return (
@@ -272,35 +261,30 @@ export const RatingModal: React.FC<RatingModalProps> = ({
                         onMouseEnter={() => setHoverStars(val)}
                         onMouseLeave={() => setHoverStars(0)}
                         aria-label={`Rate ${val} star${val > 1 ? 's' : ''}`}
-                        className="p-1.5 rounded-xl hover:scale-110 transition-transform active-press focus:outline-hidden focus-visible:ring-2 focus-visible:ring-chitkara"
+                        className="p-1.5 rounded-full transition-transform duration-150 active:scale-90 hover:scale-110 focus:outline-hidden"
                       >
                         <Star
-                          className={`w-9 h-9 sm:w-10 sm:h-10 transition-colors ${
+                          className={`w-10 h-10 transition-colors duration-150 ${
                             isFilled
-                              ? 'fill-amber-400 text-amber-400 drop-shadow-xs'
-                              : 'text-slate-300 dark:text-slate-600'
+                              ? 'fill-amber-400 text-amber-400'
+                              : 'text-[var(--surface-tertiary)] fill-[var(--surface-tertiary)]'
                           }`}
                         />
                       </button>
                     );
                   })}
                 </div>
-                <p className="text-sm font-bold text-slate-700 dark:text-slate-200 mt-1.5">
+                <p className="text-[15px] font-semibold text-[var(--text-primary)] mt-2">
                   {STAR_LABELS[activeStarValue] || ''}
                 </p>
               </div>
 
-              {/* Sentiment-Aware Feedback Tags */}
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    {stars >= 4 ? 'What did you like? (Optional)' : 'What went wrong? (Optional)'}
-                  </label>
-                  <span className="text-[10px] font-medium text-slate-400">
-                    {stars >= 4 ? 'Positive tags' : 'Issue tags'}
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
+              {/* Sentiment-Aware Tags */}
+              <div className="space-y-2">
+                <label className="block text-[12px] font-medium text-[var(--text-secondary)]">
+                  {stars >= 4 ? 'What stood out?' : 'What could be better?'}
+                </label>
+                <div className="flex flex-wrap gap-2">
                   {activeTags.map((tag) => {
                     const isSelected = selectedTags.includes(tag.id);
                     return (
@@ -308,12 +292,12 @@ export const RatingModal: React.FC<RatingModalProps> = ({
                         type="button"
                         key={tag.id}
                         onClick={() => toggleTag(tag.id)}
-                        className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-all active-press ${
+                        className={`px-3.5 py-1.5 rounded-full text-[13px] font-medium transition-colors duration-150 ios-press ${
                           isSelected
                             ? stars >= 4
-                              ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-400 dark:border-emerald-700 shadow-2xs'
-                              : 'bg-red-50 dark:bg-red-950/60 text-chitkara dark:text-red-300 border-chitkara dark:border-red-700 shadow-2xs'
-                            : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-semibold'
+                              : 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
+                            : 'bg-[var(--surface-secondary)] text-[var(--text-primary)]'
                         }`}
                       >
                         {tag.label}
@@ -325,8 +309,7 @@ export const RatingModal: React.FC<RatingModalProps> = ({
                       type="button"
                       key={tag.id}
                       onClick={() => toggleTag(tag.id)}
-                      className="px-3 py-1.5 rounded-full text-xs font-semibold border bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700 transition-all active-press"
-                      title="Tap to remove tag"
+                      className="px-3.5 py-1.5 rounded-full text-[13px] font-medium bg-[var(--alt-bg)] text-[var(--alt-label)] ios-press"
                     >
                       {tag.label} ×
                     </button>
@@ -334,16 +317,18 @@ export const RatingModal: React.FC<RatingModalProps> = ({
                 </div>
               </div>
 
-              {/* Short Review */}
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
+              {/* Optional Review */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
                   <label
                     htmlFor="rating-comment"
-                    className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400"
+                    className="text-[12px] font-medium text-[var(--text-secondary)]"
                   >
-                    Short Review (Optional)
+                    Note (optional)
                   </label>
-                  <span className="text-[11px] text-slate-400">{comment.length}/300</span>
+                  <span className="text-[11px] text-[var(--text-tertiary)] tabular-nums">
+                    {comment.length}/300
+                  </span>
                 </div>
                 <textarea
                   id="rating-comment"
@@ -351,45 +336,35 @@ export const RatingModal: React.FC<RatingModalProps> = ({
                   onChange={(e) => setComment(e.target.value.slice(0, 300))}
                   placeholder={
                     stars >= 4
-                      ? 'Share what tasted great today...'
-                      : 'Tell the mess team what can be improved...'
+                      ? 'Share what tasted great...'
+                      : 'Tell us what can be improved...'
                   }
                   rows={3}
-                  className="w-full text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-3 text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:border-chitkara focus:ring-1 focus:ring-chitkara focus:outline-hidden resize-none"
+                  className="w-full text-[15px] rounded-[14px] bg-[var(--surface-secondary)] px-3.5 py-3 text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-hidden focus:ring-2 focus:ring-[var(--accent)]/40 resize-none"
                 />
               </div>
 
-              {/* Offline note */}
               {isOffline && (
-                <div className="flex items-center gap-2 text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 p-2.5 rounded-lg border border-amber-200 dark:border-amber-800">
+                <div className="flex items-center gap-2 text-[12px] text-amber-800 dark:text-amber-300 bg-amber-500/10 px-3 py-2 rounded-[12px]">
                   <WifiOff className="w-4 h-4 shrink-0" />
-                  <span>
-                    You&apos;re offline. Rating will stay pending on this device and sync once
-                    reconnected.
-                  </span>
+                  <span>Offline — will sync when reconnected.</span>
                 </div>
               )}
 
-              {/* Submit Button */}
-              <div className="pt-1">
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="w-full py-3 px-4 rounded-xl font-bold text-sm text-white bg-chitkara hover:bg-chitkara-dark shadow-xs transition-colors active-press flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
-                >
-                  {isSubmitting ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>{existingRating ? 'Updating...' : 'Submitting...'}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Star className="w-4 h-4 fill-white" />
-                      <span>{existingRating ? 'Update Rating' : 'Submit Rating'}</span>
-                    </>
-                  )}
-                </button>
-              </div>
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="w-full h-[50px] rounded-[14px] font-semibold text-[16px] text-white bg-[var(--accent)] flex items-center justify-center gap-2 ios-press disabled:opacity-60"
+              >
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>{existingRating ? 'Updating...' : 'Submitting...'}</span>
+                  </>
+                ) : (
+                  <span>{existingRating ? 'Update Rating' : 'Submit Rating'}</span>
+                )}
+              </button>
             </form>
           )}
         </div>

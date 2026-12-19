@@ -9,7 +9,6 @@ import { authService } from '@/services/authService';
 import { getTodayIST } from '@/utils/dateUtils';
 import { CalendarX2, WifiOff, RefreshCw } from 'lucide-react';
 
-import { Header } from '@/components/common/Header';
 import { BottomNav, NavTab } from '@/components/common/BottomNav';
 import { DishSearchModal } from '@/components/student/DishSearchModal';
 
@@ -42,7 +41,6 @@ export const App: React.FC = () => {
 
   const syncState = useSyncStatus();
 
-  // Sync active tab with URL hash so browser back/forward and deep links work cleanly
   const navigateTab = useCallback((tab: AppRoute) => {
     setActiveTabState(tab);
     const desired = tab === 'home' ? '#today' : `#${tab}`;
@@ -64,20 +62,17 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  // Initialize network & auth listeners on launch
   useEffect(() => {
     syncService.init();
     authService.init();
   }, []);
 
-  // Keep menu timings synchronized dynamically
   useEffect(() => {
     return mealTimingService.subscribeToTimings((timings) => {
       setWeekMenu((prev) => (prev ? normalizeWeekMenuTimings(prev, timings) : prev));
     });
   }, []);
 
-  // Fetch & subscribe to published week menu
   useEffect(() => {
     let isMounted = true;
     setLoading(true);
@@ -96,7 +91,6 @@ export const App: React.FC = () => {
       }
     });
 
-    // Preload tomorrow's week so Sunday night rolls cleanly into Monday breakfast
     const todayStr = getTodayIST();
     const d = new Date(todayStr + 'T12:00:00Z');
     const tomorrow = new Date(d);
@@ -115,7 +109,6 @@ export const App: React.FC = () => {
     };
   }, [targetDate]);
 
-  // Single Firestore listener for confirmed ratings in the displayed week
   useEffect(() => {
     if (!weekMenu) {
       setLiveAggregates({});
@@ -152,90 +145,89 @@ export const App: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-4">
-        <div className="text-center space-y-2.5">
-          <div className="w-10 h-10 rounded-2xl bg-chitkara flex items-center justify-center text-white mx-auto">
-            <span className="font-bold text-lg">M</span>
-          </div>
-          <p className="text-sm text-slate-500 dark:text-slate-400">Loading menu...</p>
-        </div>
+      <div className="min-h-[100dvh] bg-[var(--bg-main)] flex items-center justify-center p-4">
+        <div className="w-6 h-6 rounded-full border-2 border-[var(--separator)] border-t-[var(--accent)] animate-spin" aria-label="Loading" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col font-sans text-slate-900 dark:text-slate-100 selection:bg-red-100 selection:text-chitkara">
-      <Header
-        onLogoClick={() => navigateTab('home')}
-        onNavigateToAdmin={() => navigateTab('admin')}
-      />
-
-      {/* Contextual offline message — only rendered when actually offline */}
+    <div className="min-h-[100dvh] bg-[var(--bg-main)] text-[var(--text-primary)] flex flex-col font-sans selection:bg-red-500/15">
+      {/* Contextual offline strip — only rendered when actually offline */}
       {!syncState.isOnline && activeTab !== 'admin' && (
-        <div className="bg-amber-50 dark:bg-amber-950/50 border-b border-amber-200/80 dark:border-amber-900 px-4 py-2">
-          <div className="max-w-2xl mx-auto flex items-center gap-2 text-xs text-amber-900 dark:text-amber-200">
+        <div className="pt-[env(safe-area-inset-top)] bg-amber-500/10 border-b border-amber-500/20">
+          <div className="max-w-2xl mx-auto px-4 py-1.5 flex items-center justify-center gap-1.5 text-[12px] font-medium text-amber-800 dark:text-amber-300">
             <WifiOff className="w-3.5 h-3.5 shrink-0" />
-            <span>Offline — showing saved menu.</span>
+            <span>Offline — showing saved menu</span>
           </div>
         </div>
       )}
 
-      <main className="flex-1 max-w-2xl w-full mx-auto px-4 pt-4 sm:pt-5">
-        {activeTab === 'admin' ? (
-          <AdminPage
-            currentWeekMenu={weekMenu}
-            targetDate={targetDate}
-            liveAggregates={liveAggregates}
-            onMenuUpdated={(updated) => setWeekMenu(updated)}
-            onExitToStudent={() => navigateTab('home')}
-          />
-        ) : activeTab === 'more' ? (
-          <MorePage
-            onOpenAdminLogin={() => navigateTab('admin')}
-            onNavigateToAdmin={() => navigateTab('admin')}
-          />
-        ) : activeTab === 'ratings' ? (
-          <RatingsPage />
-        ) : !weekMenu ? (
-          <div className="bg-white dark:bg-slate-900 rounded-2xl p-8 border border-slate-200/80 dark:border-slate-800 text-center space-y-3 my-4">
-            <CalendarX2 className="w-7 h-7 text-slate-400 mx-auto" />
-            <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-              No menu published yet.
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs mx-auto">
-              {!syncState.isOnline
-                ? 'Connect to the internet to load the latest menu.'
-                : 'Check back soon for the updated mess schedule.'}
-            </p>
-            <button
-              type="button"
-              onClick={handleRetryLoad}
-              className="mt-1 px-4 py-2 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>Retry</span>
-            </button>
-          </div>
-        ) : activeTab === 'home' ? (
-          <HomePage
-            weekMenu={weekMenu}
-            tomorrowMealsOverride={nextMondayMeals}
-            liveAggregates={liveAggregates}
-          />
-        ) : (
-          <MenuPage
-            weekMenu={weekMenu}
-            initialSelectedDate={selectedMenuDate}
-            liveAggregates={liveAggregates}
-            onOpenSearch={() => setIsSearchOpen(true)}
-            onNavigateWeek={handleNavigateWeek}
-            onJumpToToday={() => {
-              const today = getTodayIST();
-              setSelectedMenuDate(today);
-              setTargetDate(today);
-            }}
-          />
-        )}
+      {/* Main Content starts naturally below native iOS status bar / safe area */}
+      <main
+        className={`flex-1 max-w-2xl w-full mx-auto px-4 sm:px-5 ${
+          !syncState.isOnline && activeTab !== 'admin'
+            ? 'pt-3'
+            : 'pt-[max(0.875rem,env(safe-area-inset-top))] sm:pt-6'
+        }`}
+      >
+        <div key={activeTab} className="ios-fade-in">
+          {activeTab === 'admin' ? (
+            <AdminPage
+              currentWeekMenu={weekMenu}
+              targetDate={targetDate}
+              liveAggregates={liveAggregates}
+              onMenuUpdated={(updated) => setWeekMenu(updated)}
+              onExitToStudent={() => navigateTab('home')}
+            />
+          ) : activeTab === 'more' ? (
+            <MorePage
+              onOpenAdminLogin={() => navigateTab('admin')}
+              onNavigateToAdmin={() => navigateTab('admin')}
+            />
+          ) : activeTab === 'ratings' ? (
+            <RatingsPage />
+          ) : !weekMenu ? (
+            <div className="bg-[var(--surface-primary)] rounded-[var(--radius-card)] p-8 shadow-[var(--shadow-card)] text-center space-y-3 my-4">
+              <CalendarX2 className="w-7 h-7 text-[var(--text-secondary)] mx-auto" />
+              <h2 className="text-[17px] font-semibold text-[var(--text-primary)] tracking-tight">
+                No menu published yet
+              </h2>
+              <p className="text-[14px] text-[var(--text-secondary)] max-w-xs mx-auto leading-relaxed">
+                {!syncState.isOnline
+                  ? 'Connect to the internet to load the latest menu.'
+                  : 'Check back soon for the updated mess schedule.'}
+              </p>
+              <button
+                type="button"
+                onClick={handleRetryLoad}
+                className="mt-1 px-4 py-2 rounded-full bg-[var(--text-primary)] text-[var(--surface-primary)] text-[13px] font-semibold inline-flex items-center gap-1.5 ios-press"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Retry</span>
+              </button>
+            </div>
+          ) : activeTab === 'home' ? (
+            <HomePage
+              weekMenu={weekMenu}
+              tomorrowMealsOverride={nextMondayMeals}
+              liveAggregates={liveAggregates}
+            />
+          ) : (
+            <MenuPage
+              weekMenu={weekMenu}
+              initialSelectedDate={selectedMenuDate}
+              liveAggregates={liveAggregates}
+              onOpenSearch={() => setIsSearchOpen(true)}
+              onNavigateWeek={handleNavigateWeek}
+              onJumpToToday={() => {
+                const today = getTodayIST();
+                setSelectedMenuDate(today);
+                setTargetDate(today);
+              }}
+            />
+          )}
+        </div>
       </main>
 
       {activeTab !== 'admin' && (

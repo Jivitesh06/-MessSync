@@ -69,58 +69,64 @@ export const DishSearchModal: React.FC<DishSearchModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-12 sm:pt-20 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-end sm:items-start justify-center p-0 sm:p-4 sm:pt-20 bg-black/40 backdrop-blur-[2px] ios-backdrop-in"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Search dishes"
     >
       <div
-        className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700 overflow-hidden flex flex-col max-h-[80dvh]"
+        className="w-full max-w-lg bg-[var(--surface-primary)] rounded-t-[26px] sm:rounded-[24px] shadow-[var(--shadow-ios-sheet)] overflow-hidden flex flex-col max-h-[85dvh] ios-sheet-up"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Search Input Bar */}
-        <div className="p-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2">
-          <Search className="w-4 h-4 text-slate-400 ml-1 shrink-0" />
-          <input
-            type="text"
-            autoFocus
-            value={queryText}
-            onChange={(e) => setQueryText(e.target.value)}
-            placeholder="Search dishes..."
-            className="flex-1 text-sm sm:text-base text-slate-900 dark:text-white placeholder-slate-400 bg-transparent focus:outline-hidden"
-          />
-          {queryText && (
-            <button
-              type="button"
-              onClick={() => setQueryText('')}
-              aria-label="Clear search"
-              className="p-1 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
+        <div className="sm:hidden flex justify-center pt-2.5 pb-1 shrink-0">
+          <span className="w-9 h-[5px] rounded-full bg-[var(--surface-tertiary)]" />
+        </div>
+
+        <div className="px-4 py-3 border-b border-[var(--separator)] flex items-center gap-2.5 shrink-0">
+          <div className="flex-1 flex items-center gap-2 bg-[var(--surface-secondary)] rounded-[12px] px-3 h-10">
+            <Search className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
+            <input
+              type="text"
+              autoFocus
+              value={queryText}
+              onChange={(e) => setQueryText(e.target.value)}
+              placeholder="Search dishes"
+              className="flex-1 text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] bg-transparent focus:outline-hidden"
+            />
+            {queryText && (
+              <button
+                type="button"
+                onClick={() => setQueryText('')}
+                aria-label="Clear search"
+                className="text-[var(--text-secondary)]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
           <button
             type="button"
             onClick={onClose}
-            className="text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white px-2 py-1"
+            className="text-[15px] font-medium text-[var(--accent)] px-1 ios-press"
           >
-            Close
+            Done
           </button>
         </div>
 
-        {/* Results */}
-        <div className="overflow-y-auto p-4 space-y-3">
+        <div className="overflow-y-auto scroll-container px-4 py-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-2.5">
           {cleanQ.length < 2 ? (
             <div className="text-center py-6 space-y-3">
-              <p className="text-sm text-slate-400">Type at least 2 characters to search.</p>
+              <p className="text-[14px] text-[var(--text-secondary)]">
+                Find when a dish is served this week.
+              </p>
               <div className="flex flex-wrap justify-center gap-2">
                 {['Paneer', 'Rajma', 'Dal Makhani', 'Chana', 'Kheer', 'Bhature'].map((sug) => (
                   <button
                     type="button"
                     key={sug}
                     onClick={() => setQueryText(sug)}
-                    className="text-xs bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-3 py-1.5 rounded-full transition-colors"
+                    className="text-[13px] font-medium bg-[var(--surface-secondary)] text-[var(--text-primary)] px-3.5 py-1.5 rounded-full ios-press"
                   >
                     {sug}
                   </button>
@@ -128,42 +134,40 @@ export const DishSearchModal: React.FC<DishSearchModalProps> = ({
               </div>
             </div>
           ) : results.length === 0 ? (
-            <p className="text-center py-6 text-sm text-slate-500 dark:text-slate-400">
-              No dishes found matching &ldquo;{queryText}&rdquo;.
+            <p className="text-center py-8 text-[14px] text-[var(--text-secondary)]">
+              No dishes matching &ldquo;{queryText}&rdquo;.
             </p>
           ) : (
-            <div className="space-y-2.5">
-              {results.map((res, idx) => {
-                const resolved = resolveDishStructure(res.dish);
-                return (
-                  <button
-                    type="button"
-                    key={`${res.mealId}-${res.dish.id}-${idx}`}
-                    onClick={() => {
-                      onSelectMeal?.(res.date, res.mealId);
-                      onClose();
-                    }}
-                    className="w-full text-left p-3 rounded-2xl border border-slate-200/80 dark:border-slate-800 hover:border-chitkara/50 transition-colors flex items-center justify-between gap-3"
-                  >
-                    <div className="flex-1 min-w-0 space-y-2">
-                      {resolved.itemType === 'alternative' && resolved.options.length >= 2 ? (
-                        <AlternativeFoodTile
-                          dish={res.dish}
-                          isToday={res.date === todayStr}
-                          compact
-                        />
-                      ) : (
-                        <FoodTile dish={res.dish} compact />
-                      )}
-                      <p className="text-xs text-slate-500 dark:text-slate-400 px-0.5">
-                        {res.dayOfWeek} · {res.mealName} · {formatTime12h(res.startTime)}
-                      </p>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-                  </button>
-                );
-              })}
-            </div>
+            results.map((res, idx) => {
+              const resolved = resolveDishStructure(res.dish);
+              return (
+                <button
+                  type="button"
+                  key={`${res.mealId}-${res.dish.id}-${idx}`}
+                  onClick={() => {
+                    onSelectMeal?.(res.date, res.mealId);
+                    onClose();
+                  }}
+                  className="w-full text-left p-3 rounded-[18px] bg-[var(--surface-secondary)]/60 flex items-center justify-between gap-3 ios-press"
+                >
+                  <div className="flex-1 min-w-0 space-y-2">
+                    {resolved.itemType === 'alternative' && resolved.options.length >= 2 ? (
+                      <AlternativeFoodTile
+                        dish={res.dish}
+                        isToday={res.date === todayStr}
+                        compact
+                      />
+                    ) : (
+                      <FoodTile dish={res.dish} compact />
+                    )}
+                    <p className="text-[12px] text-[var(--text-secondary)] px-0.5">
+                      {res.dayOfWeek} · {res.mealName} · {formatTime12h(res.startTime)}
+                    </p>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-[var(--text-tertiary)] shrink-0" />
+                </button>
+              );
+            })
           )}
         </div>
       </div>

@@ -4,54 +4,181 @@
 
 @layer base {
   :root {
+    color-scheme: light dark;
+
+    /* Apple-inspired Light Mode Palette */
+    --bg-main: #F2F2F7;
+    --surface-primary: #FFFFFF;
+    --surface-secondary: #F7F7FA;
+    --surface-tertiary: #EFEFF4;
+    --text-primary: #1C1C1E;
+    --text-secondary: #8E8E93;
+    --text-tertiary: #AEAEB2;
+    --separator: rgba(60, 60, 67, 0.12);
+    --accent: #D71920;
+    --accent-soft: rgba(215, 25, 32, 0.09);
+    --alt-bg: #FBF6EC;
+    --alt-border: rgba(180, 130, 50, 0.18);
+    --alt-label: #9A6B1E;
+    --tab-bg: rgba(255, 255, 255, 0.84);
+    --tab-border: rgba(60, 60, 67, 0.14);
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.03), 0 4px 16px rgba(0, 0, 0, 0.035);
+    --shadow-tile: 0 1px 2px rgba(0, 0, 0, 0.02);
+
+    /* Typography, Radii, Motion & Safe Area Tokens */
+    --font-system: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, sans-serif;
+    --radius-card: 22px;
+    --radius-tile: 16px;
+    --radius-control: 12px;
+    --duration-fast: 150ms;
+    --duration-normal: 220ms;
+    --duration-sheet: 280ms;
+    --ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
+
     --safe-top: env(safe-area-inset-top, 0px);
     --safe-bottom: env(safe-area-inset-bottom, 0px);
     --safe-left: env(safe-area-inset-left, 0px);
     --safe-right: env(safe-area-inset-right, 0px);
   }
 
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg-main: #000000;
+      --surface-primary: #1C1C1E;
+      --surface-secondary: #2C2C2E;
+      --surface-tertiary: #3A3A3C;
+      --text-primary: #F5F5F7;
+      --text-secondary: #AEAEB2;
+      --text-tertiary: #8E8E93;
+      --separator: rgba(84, 84, 88, 0.45);
+      --accent: #FF453A;
+      --accent-soft: rgba(255, 69, 58, 0.16);
+      --alt-bg: rgba(255, 214, 10, 0.08);
+      --alt-border: rgba(255, 214, 10, 0.2);
+      --alt-label: #FFD60A;
+      --tab-bg: rgba(28, 28, 30, 0.82);
+      --tab-border: rgba(255, 255, 255, 0.12);
+      --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35);
+      --shadow-tile: none;
+    }
+  }
+
+  html,
   body {
+    font-family: var(--font-system);
+    background-color: var(--bg-main);
+    color: var(--text-primary);
     -webkit-tap-highlight-color: transparent;
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: clip;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  html::-webkit-scrollbar,
+  body::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
   }
 }
 
-/* Custom scrollbar for horizontal chip bars */
+/* Cross-browser hidden scrollbar while preserving native momentum scrolling */
+.scroll-container,
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.scroll-container::-webkit-scrollbar,
 .no-scrollbar::-webkit-scrollbar {
   display: none;
-}
-.no-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
+  width: 0;
+  height: 0;
 }
 
-/* Safe area padding utilities */
-.pb-safe {
-  padding-bottom: max(1rem, env(safe-area-inset-bottom));
-}
-
+/* Safe area helpers */
 .pt-safe {
-  padding-top: max(0.75rem, env(safe-area-inset-top));
+  padding-top: max(1rem, env(safe-area-inset-top));
 }
 
-/* Touch feedback */
-.active-press:active {
-  transform: scale(0.98);
-  transition: transform 0.1s ease;
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
-/* Shimmer animation for skeleton loaders */
-@keyframes shimmer {
-  0% {
-    background-position: -200% 0;
+.pb-tab-bar {
+  padding-bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* Native iOS press feedback */
+.active-press,
+.ios-press {
+  transition: transform var(--duration-fast) var(--ease-ios),
+    opacity var(--duration-fast) ease,
+    background-color var(--duration-fast) ease;
+}
+
+.active-press:active,
+.ios-press:active {
+  transform: scale(0.97);
+  opacity: 0.92;
+}
+
+/* Subtle view transitions */
+@keyframes iosFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
   }
-  100% {
-    background-position: 200% 0;
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
-.animate-shimmer {
-  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
-  background-size: 200% 100%;
-  animation: shimmer 1.6s infinite ease-in-out;
+@keyframes iosBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes iosSheetUp {
+  from {
+    opacity: 0.6;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ios-fade-in {
+  animation: iosFadeIn var(--duration-normal) var(--ease-ios) both;
+}
+
+.ios-backdrop-in {
+  animation: iosBackdropIn 180ms ease-out both;
+}
+
+.ios-sheet-up {
+  animation: iosSheetUp var(--duration-sheet) var(--ease-ios) both;
+}
+
+/* Respect user motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
