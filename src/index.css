@@ -254,7 +254,7 @@
 }
 
 .ios-fade-in {
-  animation: iosFadeIn var(--duration-normal) var(--ease-ios) both;
+  animation: iosFadeIn var(--duration-normal) var(--ease-ios) backwards;
 }
 
 .ios-backdrop-in {

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { MealOccurrence } from '@/types/menu';
 import {
   FeedbackTag,
@@ -87,7 +88,17 @@ export const RatingModal: React.FC<RatingModalProps> = ({
     };
   }, [isOpen, meal]);
 
-  if (!isOpen || !meal) return null;
+  // Prevent background page scrolling while the rating sheet is open
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isOpen]);
+
+  if (!isOpen || !meal || typeof document === 'undefined') return null;
 
   const eligibility = isMealEligibleToRate(meal);
   const activeTags = stars >= 4 ? POSITIVE_FEEDBACK_TAGS : NEGATIVE_FEEDBACK_TAGS;
@@ -153,9 +164,9 @@ export const RatingModal: React.FC<RatingModalProps> = ({
   const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
   const activeStarValue = hoverStars || stars;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/40 backdrop-blur-[2px] ios-backdrop-in"
+      className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/45 backdrop-blur-[2px] ios-backdrop-in"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -369,6 +380,7 @@ export const RatingModal: React.FC<RatingModalProps> = ({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

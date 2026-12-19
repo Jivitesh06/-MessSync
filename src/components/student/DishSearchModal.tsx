@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { WeekMenu, Dish } from '@/types/menu';
 import { Search, X, ChevronRight } from 'lucide-react';
 import { formatTime12h, getTodayIST } from '@/utils/dateUtils';
@@ -30,7 +31,16 @@ export const DishSearchModal: React.FC<DishSearchModalProps> = ({
 }) => {
   const [queryText, setQueryText] = useState<string>('');
 
-  if (!isOpen) return null;
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isOpen]);
+
+  if (!isOpen || typeof document === 'undefined') return null;
 
   const results: SearchResult[] = [];
   const cleanQ = queryText.trim().toLowerCase();
@@ -67,9 +77,9 @@ export const DishSearchModal: React.FC<DishSearchModalProps> = ({
     });
   }
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-start justify-center p-0 sm:p-4 sm:pt-20 bg-black/40 backdrop-blur-[2px] ios-backdrop-in"
+      className="fixed inset-0 z-[100] flex items-end sm:items-start justify-center p-0 sm:p-4 sm:pt-20 bg-black/45 backdrop-blur-[2px] ios-backdrop-in"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -171,6 +181,7 @@ export const DishSearchModal: React.FC<DishSearchModalProps> = ({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
