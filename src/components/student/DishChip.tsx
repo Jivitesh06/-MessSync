@@ -8,6 +8,7 @@ interface DishChipProps {
   showReviewBadge?: boolean;
   isToday?: boolean;
   compact?: boolean;
+  tight?: boolean;
 }
 
 const VegDot: React.FC<{ isVegetarian: boolean; size?: 'sm' | 'md' }> = ({
@@ -34,6 +35,7 @@ export const DishChip: React.FC<DishChipProps> = ({
   showReviewBadge = true,
   isToday = false,
   compact = false,
+  tight = false,
 }) => {
   const resolved = resolveDishStructure(dish);
 
@@ -171,8 +173,12 @@ export const DishChip: React.FC<DishChipProps> = ({
   // 3. Regular dish chip
   return (
     <div
-      className={`inline-flex items-center gap-1.5 ${
-        compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-[12px] sm:text-[13px]'
+      className={`inline-flex items-center ${
+        compact
+          ? 'gap-1 px-2 py-0.5 text-[11px]'
+          : tight
+          ? 'gap-1 px-2 py-0.5 text-[11.5px] sm:text-[12.5px] sm:px-2.5 sm:py-1'
+          : 'gap-1.5 px-2.5 py-1 text-[12px] sm:text-[13px]'
       } rounded-lg border font-medium transition-all ${
         dish.needsReview
           ? 'bg-amber-50/70 border-amber-300/80 text-amber-900'
@@ -210,8 +216,9 @@ export const MealDishesGrid: React.FC<{
   dishes: Dish[];
   isToday?: boolean;
   compact?: boolean;
+  tight?: boolean;
   showReviewBadge?: boolean;
-}> = ({ dishes, isToday = false, compact = false, showReviewBadge = true }) => {
+}> = ({ dishes, isToday = false, compact = false, tight = false, showReviewBadge = true }) => {
   const regularDishes: Dish[] = [];
   const altDishes: Dish[] = [];
 
@@ -225,15 +232,16 @@ export const MealDishesGrid: React.FC<{
   });
 
   return (
-    <div className={compact ? 'space-y-1.5' : 'space-y-1.5'}>
+    <div className="space-y-1.5">
       {regularDishes.length > 0 && (
-        <div className={`flex flex-wrap ${compact ? 'gap-1' : 'gap-1.5'}`}>
+        <div className={`flex flex-wrap ${compact || tight ? 'gap-1 sm:gap-1.5' : 'gap-1.5'}`}>
           {regularDishes.map((dish) => (
             <DishChip
               key={dish.id}
               dish={dish}
               isToday={isToday}
               compact={compact}
+              tight={tight}
               showReviewBadge={showReviewBadge}
             />
           ))}
@@ -248,6 +256,7 @@ export const MealDishesGrid: React.FC<{
               dish={dish}
               isToday={isToday}
               compact={compact}
+              tight={tight}
               showReviewBadge={showReviewBadge}
             />
           ))}

@@ -59,6 +59,18 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   const { meal: smartMeal, isTomorrow } = getSmartCurrentMeal(todayMeals, tomorrowMeals, now);
 
+  // Compute the meal immediately following smartMeal for the compact 1-line "Next:" peek strip
+  let nextMeal: MealOccurrence | null = null;
+  if (smartMeal) {
+    const pool = isTomorrow ? (tomorrowMeals || []) : todayMeals;
+    const idx = pool.findIndex((m) => m.slotId === smartMeal.slotId);
+    if (idx !== -1 && idx + 1 < pool.length) {
+      nextMeal = pool[idx + 1];
+    } else if (!isTomorrow && tomorrowMeals && tomorrowMeals.length > 0) {
+      nextMeal = tomorrowMeals[0];
+    }
+  }
+
   const scrollToMeal = (slotId: string) => {
     const el = document.getElementById(`meal-card-${slotId}`);
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -87,6 +99,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
         <CurrentMealHero
           meal={smartMeal}
+          nextMeal={nextMeal}
           liveAggregate={smartMeal ? liveAggregates[smartMeal.id] : null}
           isTomorrow={isTomorrow}
           onRateClick={(meal) => setSelectedMealForRating(meal)}
@@ -119,7 +132,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   key={meal.id}
                   type="button"
                   onClick={() => scrollToMeal(meal.slotId)}
-                  className={`rounded-xl px-1.5 py-2 border text-center transition-all active-press ${
+                  className={`rounded-xl px-1 py-1.5 border text-center transition-all active-press ${
                     isHighlighted
                       ? 'bg-red-50/70 border-chitkara/40 shadow-2xs'
                       : 'bg-white border-slate-200/90 hover:border-slate-300'

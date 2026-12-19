@@ -41,9 +41,9 @@ export const MealCard: React.FC<MealCardProps> = ({
       id={`meal-card-${meal.slotId}`}
       className="bg-white rounded-2xl border border-slate-200/90 shadow-subtle overflow-hidden transition-all hover:border-slate-300 scroll-mt-16"
     >
-      <div className="p-3.5 sm:p-4">
+      <div className="p-3 sm:p-4">
         {/* Header: Title, Timings, Status Badge */}
-        <div className="flex items-start justify-between gap-2 mb-2.5">
+        <div className="flex items-start justify-between gap-2 mb-2">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
               <h3 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight leading-tight">
@@ -78,8 +78,8 @@ export const MealCard: React.FC<MealCardProps> = ({
         </div>
 
         {/* Dishes & Alternative Groups */}
-        <div className="mb-3">
-          <MealDishesGrid dishes={meal.dishes} isToday={statusInfo.isToday} />
+        <div className="mb-2.5">
+          <MealDishesGrid dishes={meal.dishes} isToday={statusInfo.isToday} tight />
         </div>
 
         {/* Footer: Rating breakdown toggle & Rate action */}
