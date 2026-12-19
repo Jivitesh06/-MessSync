@@ -13,8 +13,8 @@ export type MealTimingsConfig = Record<'breakfast' | 'lunch' | 'snacks' | 'dinne
  * Official Chitkara University Mess Service Timings.
  * - Breakfast: 7:30 AM – 8:50 AM
  * - Lunch: 12:00 PM – 2:30 PM
+ * - Evening Tea & Snacks: 4:15 PM – 5:00 PM
  * - Dinner: 7:30 PM – 8:50 PM
- * - Evening Tea & Snacks: Kept as existing category, configurable via Admin Panel.
  */
 export const DEFAULT_CHITKARA_TIMINGS: MealTimingsConfig = {
   breakfast: {
@@ -32,10 +32,8 @@ export const DEFAULT_CHITKARA_TIMINGS: MealTimingsConfig = {
   snacks: {
     slotId: 'snacks',
     name: 'Evening Tea & Snacks',
-    startTime: '16:30',
-    endTime: '17:30',
-    isConfigurablePlaceholder: true,
-    note: 'Configurable in admin panel until official notice is provided',
+    startTime: '16:15',
+    endTime: '17:00',
   },
   dinner: {
     slotId: 'dinner',

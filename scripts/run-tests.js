@@ -109,10 +109,10 @@ test('Scenario 2: Smart meal selection prioritizes serving or upcoming meal with
 });
 
 // Scenario 2B: Strict Boundary Precision Tests
-test('Scenario 2B: Exact boundary transitions at 7:30 AM, 8:50 AM, 12:00 PM, 2:30 PM, 7:30 PM, and 8:50 PM', () => {
+test('Scenario 2B: Exact boundary transitions at 7:30 AM, 8:50 AM, 12:00 PM, 2:30 PM, 4:15 PM, 5:00 PM, 7:30 PM, and 8:50 PM', () => {
   const menu = buildWeekMenuForDate('2026-12-14');
   const todayMeals = menu.days['2026-12-17']; // Thursday
-  const [breakfast, lunch, _snacks, dinner] = todayMeals;
+  const [breakfast, lunch, snacks, dinner] = todayMeals;
 
   assert.strictEqual(computeMealStatus(breakfast, new Date('2026-12-17T07:29:00')).status, 'coming_up');
   assert.strictEqual(computeMealStatus(breakfast, new Date('2026-12-17T07:30:00')).status, 'serving_now');
@@ -123,6 +123,13 @@ test('Scenario 2B: Exact boundary transitions at 7:30 AM, 8:50 AM, 12:00 PM, 2:3
   assert.strictEqual(computeMealStatus(lunch, new Date('2026-12-17T12:00:00')).status, 'serving_now');
   assert.strictEqual(computeMealStatus(lunch, new Date('2026-12-17T14:29:00')).status, 'serving_now');
   assert.strictEqual(computeMealStatus(lunch, new Date('2026-12-17T14:30:00')).status, 'served');
+
+  assert.strictEqual(snacks.startTime, '16:15');
+  assert.strictEqual(snacks.endTime, '17:00');
+  assert.strictEqual(computeMealStatus(snacks, new Date('2026-12-17T16:14:00')).status, 'coming_up');
+  assert.strictEqual(computeMealStatus(snacks, new Date('2026-12-17T16:15:00')).status, 'serving_now');
+  assert.strictEqual(computeMealStatus(snacks, new Date('2026-12-17T16:59:00')).status, 'serving_now');
+  assert.strictEqual(computeMealStatus(snacks, new Date('2026-12-17T17:00:00')).status, 'served');
 
   assert.strictEqual(computeMealStatus(dinner, new Date('2026-12-17T19:29:00')).status, 'coming_up');
   assert.strictEqual(computeMealStatus(dinner, new Date('2026-12-17T19:30:00')).status, 'serving_now');

@@ -136,7 +136,7 @@ export const MealTimingsConfigView: React.FC<MealTimingsConfigViewProps> = ({
     setErrorMessage(null);
     setSuccessMessage(null);
     setTimings(DEFAULT_CHITKARA_TIMINGS);
-    setSuccessMessage('Reset to official Chitkara timings (Breakfast 07:30–08:50, Lunch 12:00–14:30, Dinner 19:30–20:50). Click "Save Changes" to publish.');
+    setSuccessMessage('Reset to official Chitkara timings (Breakfast 07:30–08:50, Lunch 12:00–14:30, Snacks 16:15–17:00, Dinner 19:30–20:50). Click "Save & Publish Timings" to publish.');
   };
 
   return (
@@ -161,7 +161,7 @@ export const MealTimingsConfigView: React.FC<MealTimingsConfigViewProps> = ({
           <span>Active Chitkara Official Service Schedule (IST)</span>
         </div>
         <p className="text-xs text-slate-600 leading-relaxed">
-          The verified university dining hall schedule serves Breakfast (7:30 AM–8:50 AM), Lunch (12:00 PM–2:30 PM), and Dinner (7:30 PM–8:50 PM). Evening Tea & Snacks remains fully configurable below.
+          The verified university dining hall schedule serves Breakfast (7:30 AM–8:50 AM), Lunch (12:00 PM–2:30 PM), Evening Tea &amp; Snacks (4:15 PM–5:00 PM), and Dinner (7:30 PM–8:50 PM).
         </p>
       </div>
 
@@ -301,7 +301,7 @@ export const MealTimingsConfigView: React.FC<MealTimingsConfigViewProps> = ({
               </div>
             </div>
             <span className="text-[11px] text-amber-800 font-medium block">
-              Adjust as needed when official notifications change.
+              Official: 4:15 PM to 5:00 PM
             </span>
           </div>
 

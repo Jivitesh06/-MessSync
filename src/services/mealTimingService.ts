@@ -7,11 +7,12 @@ import {
 } from '@/config/mealTimings';
 import { MealOccurrence, WeekMenu } from '@/types/menu';
 
-const STORAGE_KEY = 'messsync_meal_timings_v4';
+const STORAGE_KEY = 'messsync_meal_timings_v5';
 const LEGACY_KEYS = [
   'messsync_meal_timings',
   'messsync_meal_timings_v2',
   'messsync_meal_timings_v3',
+  'messsync_meal_timings_v4',
 ];
 
 type TimingsListener = (timings: MealTimingsConfig) => void;
@@ -22,14 +23,19 @@ let cachedTimings: MealTimingsConfig = DEFAULT_CHITKARA_TIMINGS;
 function isOutdatedTimingCache(parsed: Partial<MealTimingsConfig>): boolean {
   const b = parsed.breakfast;
   const l = parsed.lunch;
+  const s = parsed.snacks;
   const d = parsed.dinner;
-  if (!b || !l || !d) return true;
+  if (!b || !l || !s || !d) return true;
   if (
     b.startTime === '07:00' ||
     b.endTime === '10:00' ||
     b.endTime === '09:30' ||
     l.startTime === '12:30' ||
     l.endTime === '15:00' ||
+    s.startTime === '16:00' ||
+    s.startTime === '16:30' ||
+    s.endTime === '17:30' ||
+    s.endTime === '18:00' ||
     d.startTime === '19:00' ||
     d.startTime === '19:45' ||
     d.endTime === '21:45' ||

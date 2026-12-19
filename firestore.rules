@@ -51,7 +51,7 @@ service cloud.firestore {
           (!exists(/databases/$(database)/documents/appConfig/mealTimings) && (
             (slotId == 'breakfast' && currentMinutesIST() >= 450) ||
             (slotId == 'lunch' && currentMinutesIST() >= 720) ||
-            (slotId == 'snacks' && currentMinutesIST() >= 990) ||
+            (slotId == 'snacks' && currentMinutesIST() >= 975) ||
             (slotId == 'dinner' && currentMinutesIST() >= 1170)
           ))
         )

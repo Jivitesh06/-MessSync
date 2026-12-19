@@ -116,8 +116,8 @@ async function seedFirestore() {
         name: sFields.name?.stringValue || 'Evening Tea & Snacks',
         startTime: sFields.startTime.stringValue,
         endTime: sFields.endTime.stringValue,
-        isConfigurablePlaceholder: sFields.isConfigurablePlaceholder?.booleanValue ?? true,
-        note: sFields.note?.stringValue || 'Configurable in admin panel until official notice is provided',
+        isConfigurablePlaceholder: false,
+        note: 'Official Evening Tea & Snacks timing: 4:15 PM – 5:00 PM IST',
       };
     }
   }
