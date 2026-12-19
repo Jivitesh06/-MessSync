@@ -36,7 +36,7 @@ export const MealTimingsConfigView: React.FC<MealTimingsConfigViewProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const currentUser = authService.getCurrentUser();
-  const adminEmail = currentUser?.email || 'admin@chitkara.edu.in';
+  const adminEmail = currentUser?.email || '';
 
   useEffect(() => {
     mealTimingService.getTimings().then((loaded) => {

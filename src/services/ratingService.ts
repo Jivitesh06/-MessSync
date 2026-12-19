@@ -2,7 +2,6 @@ import {
   doc,
   getDoc,
   setDoc,
-  runTransaction,
   collection,
   query,
   where,
@@ -12,7 +11,8 @@ import {
   limit,
   Unsubscribe,
 } from 'firebase/firestore';
-import { db, isFirebaseConfigured } from './firebase';
+import { signInAnonymously } from 'firebase/auth';
+import { auth, db, isFirebaseConfigured } from './firebase';
 import { idbStorage } from './idbStorage';
 import {
   RatingAggregate,
@@ -32,19 +32,42 @@ function notifyLocalAggListeners(mealId: string, agg: RatingAggregate) {
   }
 }
 
-// In-memory reviews store for immediate feedback in local/offline mode
-const localReviewsStore = new Map<string, RatingRecord[]>();
+/**
+ * Ensures there is an authenticated Firebase identity (Anonymous Auth for students,
+ * existing account for signed-in admins). Never replaces an active admin session.
+ * Note: Clearing browser storage resets an anonymous Firebase identity.
+ */
+async function ensureAuthUid(): Promise<string> {
+  if (auth && isFirebaseConfigured()) {
+    if (auth.currentUser) {
+      return auth.currentUser.uid;
+    }
+    const cred = await signInAnonymously(auth);
+    return cred.user.uid;
+  }
+  return getOrCreateDeviceId();
+}
+
+function getCachedAuthUid(): string | null {
+  if (auth?.currentUser) return auth.currentUser.uid;
+  return null;
+}
 
 export const ratingService = {
   /**
-   * Derives a mathematically exact, unforgeable RatingAggregate from individual rating documents.
-   * Eliminates the need for Cloud Functions under the Firebase Spark Free-Tier plan.
+   * Derives a mathematically exact RatingAggregate from confirmed individual rating documents.
+   * Compatible with Firebase Spark (free) tier — requires no Cloud Functions.
+   * Scaling note: Best suited for modest campus-scale ratings per meal/week.
    */
-  computeAggregateFromRecords(mealId: string, records: RatingRecord[], mealName: string = 'Meal'): RatingAggregate {
-    const [date, slotId] = [
-      mealId.split('-').slice(0, 3).join('-'),
-      mealId.split('-')[3] || 'meal',
-    ];
+  computeAggregateFromRecords(
+    mealId: string,
+    records: RatingRecord[],
+    mealName: string = 'Meal'
+  ): RatingAggregate {
+    const parts = mealId.split('-');
+    const date = parts.slice(0, 3).join('-');
+    const slotId = parts[3] || 'meal';
+
     const dist: Record<1 | 2 | 3 | 4 | 5, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
     const tagCounts: Record<FeedbackTag, number> = {
       taste: 0,
@@ -85,9 +108,57 @@ export const ratingService = {
   },
 
   /**
-   * Subscribes to real-time rating aggregates for a specific meal occurrence.
-   * In Firebase Spark Free-Tier mode, this listens to authentic individual rating documents
-   * and computes aggregates deterministically without requiring Cloud Functions.
+   * Single Spark-optimized real-time listener for ALL confirmed ratings in a given week range.
+   * Replaces 28 separate per-meal listeners with 1 Firestore query.
+   */
+  subscribeToWeekRatings(
+    startDate: string,
+    endDate: string,
+    callback: (aggregates: Record<string, RatingAggregate>) => void
+  ): Unsubscribe {
+    if (!db || !isFirebaseConfigured()) {
+      callback({});
+      return () => {};
+    }
+
+    const q = query(
+      collection(db, 'ratings'),
+      where('status', '==', 'published'),
+      where('date', '>=', startDate),
+      where('date', '<=', endDate)
+    );
+
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const grouped = new Map<string, RatingRecord[]>();
+        snap.docs.forEach((d) => {
+          const rec = d.data() as RatingRecord;
+          if (!rec.mealId) return;
+          if (!grouped.has(rec.mealId)) grouped.set(rec.mealId, []);
+          grouped.get(rec.mealId)!.push(rec);
+        });
+
+        const aggregates: Record<string, RatingAggregate> = {};
+        grouped.forEach((records, mealId) => {
+          const agg = this.computeAggregateFromRecords(mealId, records);
+          aggregates[mealId] = agg;
+          idbStorage.saveRatingAggregate(agg);
+          notifyLocalAggListeners(mealId, agg);
+        });
+
+        callback(aggregates);
+      },
+      (err) => {
+        console.warn('[ratingService] Week ratings listener error:', err);
+      }
+    );
+
+    return unsub;
+  },
+
+  /**
+   * Subscribes to real-time confirmed rating aggregates for a single meal occurrence.
    */
   subscribeToRating(mealId: string, callback: AggregateListener): Unsubscribe {
     if (!localAggregateListeners.has(mealId)) {
@@ -98,10 +169,9 @@ export const ratingService = {
     let firestoreUnsub: Unsubscribe | null = null;
 
     if (db && isFirebaseConfigured()) {
-      const firestoreDb = db;
       try {
         const ratingsQuery = query(
-          collection(firestoreDb, 'ratings'),
+          collection(db, 'ratings'),
           where('mealId', '==', mealId),
           where('status', '==', 'published')
         );
@@ -109,35 +179,13 @@ export const ratingService = {
         firestoreUnsub = onSnapshot(
           ratingsQuery,
           (snap) => {
-            if (!snap.empty) {
-              const records = snap.docs.map((d) => d.data() as RatingRecord);
-              const computed = this.computeAggregateFromRecords(mealId, records);
-              idbStorage.saveRatingAggregate(computed);
-              callback(computed);
-              notifyLocalAggListeners(mealId, computed);
-            } else {
-              // Check if legacy or admin-seeded aggregate exists
-              getDoc(doc(firestoreDb, 'ratingAggregates', mealId))
-                .then((aggSnap) => {
-                  if (aggSnap.exists()) {
-                    const data = aggSnap.data() as RatingAggregate;
-                    idbStorage.saveRatingAggregate(data);
-                    callback(data);
-                  } else {
-                    const def = this.getDefaultAggregate(
-                      mealId,
-                      mealId.split('-').slice(0, 3).join('-'),
-                      mealId.split('-')[3] || 'meal',
-                      'Meal'
-                    );
-                    callback(def);
-                  }
-                })
-                .catch(() => {});
-            }
+            const records = snap.docs.map((d) => d.data() as RatingRecord);
+            const computed = this.computeAggregateFromRecords(mealId, records);
+            idbStorage.saveRatingAggregate(computed);
+            callback(computed);
           },
           (err) => {
-            console.warn('[ratingService] Firestore rating listener note:', err);
+            console.warn('[ratingService] Firestore rating listener error:', err);
           }
         );
       } catch (err) {
@@ -145,7 +193,7 @@ export const ratingService = {
       }
     }
 
-    // Immediately trigger with cached value if available
+    // Show cached confirmed aggregate while loading / offline
     idbStorage.getRatingAggregate(mealId).then((cached) => {
       if (cached) callback(cached);
     });
@@ -157,238 +205,232 @@ export const ratingService = {
   },
 
   /**
-   * Retrieves the current device's existing rating for a meal, if any.
+   * Retrieves the current authenticated browser identity's existing rating for a meal, if any.
    */
   async getMyExistingRating(mealId: string): Promise<RatingRecord | null> {
-    const deviceId = getOrCreateDeviceId();
-    const docId = `${mealId}_${deviceId}`;
+    if (db && isFirebaseConfigured() && navigator.onLine) {
+      try {
+        const uid = getCachedAuthUid() || (await ensureAuthUid());
+        const docId = `${mealId}_${uid}`;
+        const snap = await getDoc(doc(db, 'ratings', docId));
+        if (snap.exists()) {
+          const rec = snap.data() as RatingRecord;
+          await idbStorage.saveMyRating(mealId, rec.rating, rec.tags || [], rec.comment);
+          return rec;
+        }
+      } catch (err) {
+        console.warn('[ratingService] Existing rating lookup error:', err);
+      }
+    }
 
-    // Check IndexedDB
     const local = await idbStorage.getMyRating(mealId);
     if (local) {
+      const uid = getCachedAuthUid() || getOrCreateDeviceId();
       return {
-        id: docId,
+        id: `${mealId}_${uid}`,
         mealId,
         date: mealId.split('-').slice(0, 3).join('-'),
         slotId: mealId.split('-')[3] || 'meal',
         rating: local.rating,
-        tags: local.tags as FeedbackTag[],
+        tags: (local.tags || []) as FeedbackTag[],
         comment: local.comment,
-        deviceId,
+        deviceId: uid,
         createdAt: local.updatedAt,
         updatedAt: local.updatedAt,
         status: 'published',
       };
     }
 
-    // Check Firestore
-    if (db && isFirebaseConfigured()) {
-      try {
-        const snap = await getDoc(doc(db, 'ratings', docId));
-        if (snap.exists()) {
-          const rec = snap.data() as RatingRecord;
-          await idbStorage.saveMyRating(mealId, rec.rating, rec.tags, rec.comment);
-          return rec;
-        }
-      } catch {}
-    }
-
     return null;
   },
 
   /**
-   * Submits or edits a rating.
-   * Atomically computes new average, ensures 1 rating per device per meal,
-   * and handles offline queueing.
+   * Submits or edits a rating using Firebase Anonymous Auth identity.
+   * - Online: writes strictly to Firestore; throws on failure (no silent fake success).
+   * - Offline: queues in IndexedDB as pending; does NOT inflate confirmed public aggregates.
    */
   async submitRating(params: {
     mealId: string;
     date: string;
     slotId: string;
     mealName: string;
-    rating: number; // 1 to 5
+    rating: number; // 1 to 5 integer
     tags: FeedbackTag[];
     comment?: string;
-  }): Promise<{ success: boolean; isEdit: boolean; isOfflinePending: boolean; aggregate: RatingAggregate }> {
-    const deviceId = getOrCreateDeviceId();
-    const docId = `${params.mealId}_${deviceId}`;
+  }): Promise<{
+    success: boolean;
+    isEdit: boolean;
+    isOfflinePending: boolean;
+    aggregate: RatingAggregate;
+  }> {
+    const cleanRating = Math.max(1, Math.min(5, Math.round(params.rating)));
+    const cleanComment = params.comment?.trim()
+      ? params.comment.trim().slice(0, 300)
+      : undefined;
     const nowIso = new Date().toISOString();
 
-    // Check if editing
-    const existing = await this.getMyExistingRating(params.mealId);
-    const isEdit = Boolean(existing);
-
-    // Save locally first
-    await idbStorage.saveMyRating(params.mealId, params.rating, params.tags, params.comment);
-
-    // Offline handling
+    // Offline handling: queue safely without modifying confirmed public aggregate
     if (!navigator.onLine) {
+      const tempUid = getCachedAuthUid() || getOrCreateDeviceId();
+      const docId = `${params.mealId}_${tempUid}`;
+      const existingLocal = await idbStorage.getMyRating(params.mealId);
+
       const queueItem: PendingRatingQueueItem = {
-        id: `pending_${docId}_${Date.now()}`,
+        id: `pending_${params.mealId}`,
         mealId: params.mealId,
-        rating: params.rating,
+        rating: cleanRating,
         tags: params.tags,
-        comment: params.comment,
-        deviceId,
+        comment: cleanComment,
+        deviceId: tempUid,
         timestamp: nowIso,
         synced: false,
         retryCount: 0,
       };
       await idbStorage.enqueuePendingRating(queueItem);
+      await idbStorage.saveMyRating(params.mealId, cleanRating, params.tags, cleanComment);
 
-      // Return synthetic optimistic aggregate
-      const cachedAgg = (await idbStorage.getRatingAggregate(params.mealId)) || this.getDefaultAggregate(params.mealId, params.date, params.slotId, params.mealName);
-      return { success: true, isEdit, isOfflinePending: true, aggregate: cachedAgg };
+      const confirmedCached =
+        (await idbStorage.getRatingAggregate(params.mealId)) ||
+        this.getDefaultAggregate(params.mealId, params.date, params.slotId, params.mealName);
+
+      return {
+        success: true,
+        isEdit: Boolean(existingLocal),
+        isOfflinePending: true,
+        aggregate: confirmedCached,
+      };
     }
 
-    // Prepare clean rating record
-    const record: RatingRecord = {
+    if (!db || !isFirebaseConfigured()) {
+      throw new Error('Firebase is not configured. Ratings cannot be confirmed.');
+    }
+
+    // Online: ensure Firebase Auth UID (Anonymous Auth for students, existing UID for admins)
+    const uid = await ensureAuthUid();
+    const docId = `${params.mealId}_${uid}`;
+    const ratingRef = doc(db, 'ratings', docId);
+
+    const existingSnap = await getDoc(ratingRef);
+    const isEdit = existingSnap.exists();
+    const existingData = isEdit ? (existingSnap.data() as RatingRecord) : null;
+
+    const record: Record<string, any> = {
       id: docId,
       mealId: params.mealId,
       date: params.date,
       slotId: params.slotId,
-      rating: Math.max(1, Math.min(5, Math.round(params.rating))),
+      rating: cleanRating,
       tags: params.tags,
-      comment: params.comment?.trim() ? params.comment.trim().slice(0, 300) : undefined,
-      deviceId,
-      createdAt: existing ? existing.createdAt : nowIso,
+      deviceId: uid,
+      createdAt: existingData ? existingData.createdAt : nowIso,
       updatedAt: nowIso,
-      status: 'published',
+      status: existingData ? existingData.status : 'published',
     };
-
-    let updatedAggregate: RatingAggregate;
-
-    // When connected to Firestore, write the rating document
-    // (Firestore security rules permit students to write ratings, while Cloud Functions compute aggregates)
-    if (db && isFirebaseConfigured()) {
-      try {
-        const ratingRef = doc(db, 'ratings', docId);
-        await setDoc(ratingRef, record);
-      } catch (err) {
-        console.warn('[ratingService] Failed to write rating to Firestore:', err);
-      }
+    if (cleanComment) {
+      record.comment = cleanComment;
     }
 
-    // Local / Offline fallback calculation
-    let currentAgg = (await idbStorage.getRatingAggregate(params.mealId)) || this.getDefaultAggregate(params.mealId, params.date, params.slotId, params.mealName);
-    const oldRating = existing ? existing.rating : null;
-    const newRating = record.rating;
-    const dist = { ...currentAgg.distribution };
-    const tagCounts = { ...currentAgg.tagCounts };
+    // Strict write to Firestore (throws if rules reject or network fails)
+    await setDoc(ratingRef, record);
+    await idbStorage.saveMyRating(params.mealId, cleanRating, params.tags, cleanComment);
 
-    let newCount = currentAgg.count;
-    let newSum = currentAgg.average * currentAgg.count;
-
-    if (isEdit && oldRating) {
-      dist[oldRating as 1|2|3|4|5] = Math.max(0, (dist[oldRating as 1|2|3|4|5] || 1) - 1);
-      dist[newRating as 1|2|3|4|5] = (dist[newRating as 1|2|3|4|5] || 0) + 1;
-      newSum = newSum - oldRating + newRating;
-    } else {
-      newCount += 1;
-      dist[newRating as 1|2|3|4|5] = (dist[newRating as 1|2|3|4|5] || 0) + 1;
-      newSum += newRating;
-    }
-
-    record.tags.forEach((t) => {
-      tagCounts[t] = (tagCounts[t] || 0) + 1;
-    });
-
-    const newAverage = newCount > 0 ? Number((newSum / newCount).toFixed(2)) : newRating;
-
-    updatedAggregate = {
-      ...currentAgg,
-      average: newAverage,
-      count: newCount,
-      distribution: dist,
-      tagCounts,
-      lastUpdated: nowIso,
-    };
-
-    // Store review in memory
-    const existingReviews = localReviewsStore.get(params.mealId) || [];
-    const filtered = existingReviews.filter((r) => r.id !== docId);
-    filtered.unshift(record);
-    localReviewsStore.set(params.mealId, filtered);
+    // Recompute confirmed aggregate from Firestore records
+    const confirmedQuery = query(
+      collection(db, 'ratings'),
+      where('mealId', '==', params.mealId),
+      where('status', '==', 'published')
+    );
+    const snap = await getDocs(confirmedQuery);
+    const confirmedRecords = snap.docs.map((d) => d.data() as RatingRecord);
+    const updatedAggregate = this.computeAggregateFromRecords(
+      params.mealId,
+      confirmedRecords,
+      params.mealName
+    );
 
     await idbStorage.saveRatingAggregate(updatedAggregate);
     notifyLocalAggListeners(params.mealId, updatedAggregate);
 
-    return { success: true, isEdit, isOfflinePending: false, aggregate: updatedAggregate };
+    return {
+      success: true,
+      isEdit,
+      isOfflinePending: false,
+      aggregate: updatedAggregate,
+    };
   },
 
   /**
-   * Fetches published reviews for a meal
+   * Fetches published reviews for a meal from Firestore (or all statuses if includeModerated is true for admins).
    */
-  async getMealReviews(mealId: string): Promise<RatingRecord[]> {
-    if (db && isFirebaseConfigured()) {
-      try {
-        const q = query(
-          collection(db, 'ratings'),
-          where('mealId', '==', mealId),
-          where('status', '==', 'published'),
-          orderBy('createdAt', 'desc'),
-          limit(20)
-        );
-        const snap = await getDocs(q);
-        return snap.docs.map((d) => d.data() as RatingRecord);
-      } catch (err) {
-        console.warn('[ratingService] Error fetching reviews from Firestore:', err);
-      }
-    }
+  async getMealReviews(
+    mealId: string,
+    includeModerated: boolean = false
+  ): Promise<RatingRecord[]> {
+    if (!db || !isFirebaseConfigured()) return [];
 
-    return localReviewsStore.get(mealId) || [];
+    try {
+      const constraints = includeModerated
+        ? [
+            where('mealId', '==', mealId),
+            orderBy('createdAt', 'desc'),
+            limit(50),
+          ]
+        : [
+            where('mealId', '==', mealId),
+            where('status', '==', 'published'),
+            orderBy('createdAt', 'desc'),
+            limit(20),
+          ];
+      const q = query(collection(db, 'ratings'), ...constraints);
+      const snap = await getDocs(q);
+      return snap.docs.map((d) => d.data() as RatingRecord);
+    } catch (err) {
+      console.warn('[ratingService] Error fetching reviews from Firestore:', err);
+      return [];
+    }
   },
 
   /**
-   * Moderates a review (flag, hide, or publish)
+   * Moderates a review (flag, hide, or publish) — Admin only (enforced by Firestore rules).
    */
   async moderateReview(
     reviewId: string,
     status: 'published' | 'hidden' | 'flagged',
     adminEmail: string
   ): Promise<void> {
-    if (db && isFirebaseConfigured()) {
-      try {
-        const ref = doc(db, 'ratings', reviewId);
-        await setDoc(ref, { status, isModerated: true }, { merge: true });
-
-        // Log audit
-        await setDoc(doc(collection(db, 'auditLogs')), {
-          action: 'moderate_review',
-          performedBy: adminEmail,
-          timestamp: new Date().toISOString(),
-          details: `Set review ${reviewId} status to ${status}`,
-          targetId: reviewId,
-        });
-      } catch (err) {
-        console.warn('[ratingService] Error moderating review:', err);
-      }
+    if (!db || !isFirebaseConfigured()) {
+      throw new Error('Firebase is not configured.');
     }
 
-    // Local fallback
-    localReviewsStore.forEach((list, mealId) => {
-      const match = list.find((r) => r.id === reviewId);
-      if (match) {
-        match.status = status;
-        match.isModerated = true;
-      }
+    const ref = doc(db, 'ratings', reviewId);
+    await setDoc(ref, { status, isModerated: true }, { merge: true });
+
+    await setDoc(doc(collection(db, 'auditLogs')), {
+      action: 'moderate_review',
+      performedBy: adminEmail,
+      timestamp: new Date().toISOString(),
+      details: `Set review ${reviewId} status to ${status}`,
+      targetId: reviewId,
     });
   },
 
   /**
-   * Syncs pending offline ratings when connection is restored
+   * Syncs pending offline ratings when connection is restored.
    */
   async syncPendingRatings(): Promise<number> {
+    if (!navigator.onLine || !db || !isFirebaseConfigured()) return 0;
+
     const pendingItems = await idbStorage.getPendingRatings();
     if (!pendingItems.length) return 0;
 
     let syncedCount = 0;
     for (const item of pendingItems) {
       try {
+        const parts = item.mealId.split('-');
         await this.submitRating({
           mealId: item.mealId,
-          date: item.mealId.split('-').slice(0, 3).join('-'),
-          slotId: item.mealId.split('-')[3] || 'meal',
+          date: parts.slice(0, 3).join('-'),
+          slotId: parts[3] || 'meal',
           mealName: 'Meal',
           rating: item.rating,
           tags: item.tags,
@@ -397,13 +439,18 @@ export const ratingService = {
         await idbStorage.removePendingRating(item.id);
         syncedCount++;
       } catch (err) {
-        console.warn('Failed to sync item:', item.id, err);
+        console.warn('[ratingService] Failed to sync pending rating:', item.id, err);
       }
     }
     return syncedCount;
   },
 
-  getDefaultAggregate(mealId: string, date: string, slotId: string, mealName: string): RatingAggregate {
+  getDefaultAggregate(
+    mealId: string,
+    date: string,
+    slotId: string,
+    mealName: string
+  ): RatingAggregate {
     return {
       mealId,
       date,

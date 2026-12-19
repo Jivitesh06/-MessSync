@@ -16,13 +16,13 @@ service cloud.firestore {
       );
     }
 
-    // Users Collection: users can read their own profile; admins can read/write
+    // Users Collection: users can read their own profile; only admins can write
     match /users/{userId} {
       allow read: if isAuthenticated() && (request.auth.uid == userId || isAdmin());
       allow write: if isAdmin();
     }
 
-    // Published Week Menus: public can read; only verified admins can modify
+    // Published Week Menus (including date-specific overrides): public can read; only verified admins can modify
     match /menuWeeks/{weekId} {
       allow read: if true;
       allow write: if isAdmin();
@@ -39,46 +39,55 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
-    // Rating Aggregates: Public can read aggregate averages and counts.
-    // Untrusted clients CANNOT write or tamper with aggregates directly.
-    // Updates are handled exclusively by server-side Cloud Functions / Admin SDK transactions.
+    // Rating Aggregates: Public can read; untrusted clients CANNOT write or tamper with aggregates directly.
     match /ratingAggregates/{mealId} {
       allow read: if true;
       allow write: if isAdmin();
     }
 
     // Individual Meal Ratings:
-    // Anonymous/authenticated students can submit their own meal rating.
+    // Students authenticate seamlessly via Firebase Anonymous Auth.
+    // Enforce 1 rating per authenticated identity per meal occurrence using deterministic docId: mealId_uid
     match /ratings/{ratingId} {
       // Public can read published reviews; only admins can view flagged or hidden reviews
       allow read: if resource.data.status == 'published' || isAdmin();
 
-      // Create rating: enforce 1 rating per device per meal deterministic docId
+      // Create rating: requires Firebase Auth (anonymous or admin), deterministic ID, valid integer 1..5
       allow create: if
-        ratingId == request.resource.data.mealId + '_' + request.resource.data.deviceId &&
+        isAuthenticated() &&
+        request.resource.data.mealId is string &&
+        request.resource.data.date is string &&
+        request.resource.data.slotId is string &&
+        request.resource.data.deviceId == request.auth.uid &&
+        ratingId == request.resource.data.mealId + '_' + request.auth.uid &&
+        request.resource.data.rating is int &&
         request.resource.data.rating >= 1 &&
         request.resource.data.rating <= 5 &&
-        request.resource.data.deviceId is string &&
-        request.resource.data.deviceId.size() >= 8 &&
-        request.resource.data.mealId is string &&
         request.resource.data.status == 'published' &&
-        (!('comment' in request.resource.data) || request.resource.data.comment.size() <= 300);
+        (!('comment' in request.resource.data) ||
+          (request.resource.data.comment is string && request.resource.data.comment.size() <= 300));
 
-      // Update rating: student can edit rating/tags/comment for their own device record
+      // Update rating: owner may edit their own rating/tags/comment; admins may moderate status
       allow update: if
         isAdmin() ||
         (
-          ratingId == resource.data.mealId + '_' + resource.data.deviceId &&
+          isAuthenticated() &&
+          resource.data.deviceId == request.auth.uid &&
+          ratingId == resource.data.mealId + '_' + request.auth.uid &&
           request.resource.data.mealId == resource.data.mealId &&
+          request.resource.data.date == resource.data.date &&
+          request.resource.data.slotId == resource.data.slotId &&
           request.resource.data.deviceId == resource.data.deviceId &&
           request.resource.data.createdAt == resource.data.createdAt &&
+          request.resource.data.rating is int &&
           request.resource.data.rating >= 1 &&
           request.resource.data.rating <= 5 &&
           request.resource.data.status == resource.data.status &&
-          (!('comment' in request.resource.data) || request.resource.data.comment.size() <= 300)
+          (!('comment' in request.resource.data) ||
+            (request.resource.data.comment is string && request.resource.data.comment.size() <= 300))
         );
 
-      // Only administrators can delete or moderate ratings
+      // Only administrators can delete ratings
       allow delete: if isAdmin();
     }
 
@@ -89,7 +98,7 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // App Configuration & Timing Settings
+    // App Configuration (mealTimings, recurringMenu): public read, admin-only write
     match /appConfig/{configId} {
       allow read: if true;
       allow write: if isAdmin();

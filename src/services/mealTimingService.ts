@@ -1,53 +1,87 @@
-import { doc, getDoc, setDoc, onSnapshot, Unsubscribe } from 'firebase/firestore';
+import { doc, getDoc, setDoc, addDoc, collection, onSnapshot, Unsubscribe } from 'firebase/firestore';
 import { db, isFirebaseConfigured } from './firebase';
 import {
   MealTimingsConfig,
   DEFAULT_CHITKARA_TIMINGS,
   validateMealTiming,
 } from '@/config/mealTimings';
-import { idbStorage } from './idbStorage';
-
 import { MealOccurrence, WeekMenu } from '@/types/menu';
 
-const STORAGE_KEY = 'messsync_meal_timings_v3';
+const STORAGE_KEY = 'messsync_meal_timings_v4';
+const LEGACY_KEYS = [
+  'messsync_meal_timings',
+  'messsync_meal_timings_v2',
+  'messsync_meal_timings_v3',
+];
 
 type TimingsListener = (timings: MealTimingsConfig) => void;
 const listeners = new Set<TimingsListener>();
 
 let cachedTimings: MealTimingsConfig = DEFAULT_CHITKARA_TIMINGS;
 
-// Purge legacy local storage cache and load v3 cache if valid
+function isOutdatedTimingCache(parsed: Partial<MealTimingsConfig>): boolean {
+  const b = parsed.breakfast;
+  const l = parsed.lunch;
+  const d = parsed.dinner;
+  if (!b || !l || !d) return true;
+  if (
+    b.startTime === '07:00' ||
+    b.endTime === '10:00' ||
+    b.endTime === '09:30' ||
+    l.startTime === '12:30' ||
+    l.endTime === '15:00' ||
+    d.startTime === '19:00' ||
+    d.startTime === '19:45' ||
+    d.endTime === '21:45' ||
+    d.endTime === '22:00'
+  ) {
+    return true;
+  }
+  return false;
+}
+
+// Purge legacy local storage keys and load v4 cache if valid
 try {
-  localStorage.removeItem('messsync_meal_timings');
-  localStorage.removeItem('messsync_meal_timings_v2');
-  const local = localStorage.getItem(STORAGE_KEY);
-  if (local) {
-    const parsed = JSON.parse(local) as Partial<MealTimingsConfig>;
-    // Discard any stale config containing outdated timings (09:30, 21:45, 12:30)
-    const isOutdated =
-      parsed.breakfast?.endTime === '09:30' ||
-      parsed.lunch?.startTime === '12:30' ||
-      parsed.dinner?.endTime === '21:45';
-    if (isOutdated) {
-      localStorage.removeItem(STORAGE_KEY);
-      cachedTimings = DEFAULT_CHITKARA_TIMINGS;
-    } else {
-      cachedTimings = { ...DEFAULT_CHITKARA_TIMINGS, ...parsed };
+  if (typeof localStorage !== 'undefined') {
+    for (const key of LEGACY_KEYS) {
+      localStorage.removeItem(key);
+    }
+    const local = localStorage.getItem(STORAGE_KEY);
+    if (local) {
+      const parsed = JSON.parse(local) as Partial<MealTimingsConfig>;
+      if (isOutdatedTimingCache(parsed)) {
+        localStorage.removeItem(STORAGE_KEY);
+        cachedTimings = DEFAULT_CHITKARA_TIMINGS;
+      } else {
+        cachedTimings = {
+          breakfast: { ...DEFAULT_CHITKARA_TIMINGS.breakfast, ...parsed.breakfast },
+          lunch: { ...DEFAULT_CHITKARA_TIMINGS.lunch, ...parsed.lunch },
+          snacks: { ...DEFAULT_CHITKARA_TIMINGS.snacks, ...parsed.snacks },
+          dinner: { ...DEFAULT_CHITKARA_TIMINGS.dinner, ...parsed.dinner },
+        };
+      }
     }
   }
 } catch {}
 
 function notifyListeners(timings: MealTimingsConfig) {
-  cachedTimings = timings;
+  cachedTimings = {
+    breakfast: { ...DEFAULT_CHITKARA_TIMINGS.breakfast, ...timings.breakfast },
+    lunch: { ...DEFAULT_CHITKARA_TIMINGS.lunch, ...timings.lunch },
+    snacks: { ...DEFAULT_CHITKARA_TIMINGS.snacks, ...timings.snacks },
+    dinner: { ...DEFAULT_CHITKARA_TIMINGS.dinner, ...timings.dinner },
+  };
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(timings));
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(cachedTimings));
+    }
   } catch {}
-  listeners.forEach((fn) => fn(timings));
+  listeners.forEach((fn) => fn(cachedTimings));
 }
 
 /**
- * Normalizes an individual MealOccurrence to ensure its startTime and endTime
- * strictly follow the official configured meal timings.
+ * Normalizes an individual MealOccurrence so its startTime and endTime
+ * strictly follow the centralized meal timings configuration.
  */
 export function normalizeMealTimings(
   meal: MealOccurrence,
@@ -90,11 +124,16 @@ export const mealTimingService = {
    * Returns current active timings (synchronous from cache)
    */
   getCurrentTimings(): MealTimingsConfig {
-    return { ...cachedTimings };
+    return {
+      breakfast: { ...cachedTimings.breakfast },
+      lunch: { ...cachedTimings.lunch },
+      snacks: { ...cachedTimings.snacks },
+      dinner: { ...cachedTimings.dinner },
+    };
   },
 
   /**
-   * Fetches latest timings from Firestore (or IndexedDB/local cache)
+   * Fetches latest timings from Firestore (or local cache when offline)
    */
   async getTimings(): Promise<MealTimingsConfig> {
     if (db && isFirebaseConfigured()) {
@@ -103,14 +142,14 @@ export const mealTimingService = {
         if (snap.exists()) {
           const remote = snap.data() as MealTimingsConfig;
           notifyListeners(remote);
-          return remote;
+          return this.getCurrentTimings();
         }
       } catch (err) {
         console.warn('[mealTimingService] Firestore timings fetch note:', err);
       }
     }
 
-    return cachedTimings;
+    return this.getCurrentTimings();
   },
 
   /**
@@ -118,21 +157,27 @@ export const mealTimingService = {
    */
   subscribeToTimings(callback: TimingsListener): Unsubscribe {
     listeners.add(callback);
-    callback(cachedTimings);
+    callback(this.getCurrentTimings());
 
     let firestoreUnsub: Unsubscribe | null = null;
 
     if (db && isFirebaseConfigured()) {
       try {
         const configDoc = doc(db, 'appConfig', 'mealTimings');
-        firestoreUnsub = onSnapshot(configDoc, (snap) => {
-          if (snap.exists()) {
-            const data = snap.data() as MealTimingsConfig;
-            notifyListeners(data);
+        firestoreUnsub = onSnapshot(
+          configDoc,
+          (snap) => {
+            if (snap.exists()) {
+              const data = snap.data() as MealTimingsConfig;
+              notifyListeners(data);
+            }
+          },
+          (err) => {
+            console.warn('[mealTimingService] onSnapshot listener error:', err);
           }
-        });
+        );
       } catch (err) {
-        console.warn('[mealTimingService] onSnapshot listener error:', err);
+        console.warn('[mealTimingService] onSnapshot setup error:', err);
       }
     }
 
@@ -144,13 +189,12 @@ export const mealTimingService = {
 
   /**
    * Updates official timings (Admin only).
-   * Validates each timing slot, writes to Firestore, updates local caches.
+   * Validates each timing slot, writes to Firestore, records audit log, updates local caches.
    */
   async updateTimings(
     timings: MealTimingsConfig,
     adminEmail: string
   ): Promise<{ success: boolean; error?: string }> {
-    // 1. Validate all 4 meal slots
     const slots: ('breakfast' | 'lunch' | 'snacks' | 'dinner')[] = [
       'breakfast',
       'lunch',
@@ -164,16 +208,27 @@ export const mealTimingService = {
       }
     }
 
+    const nowIso = new Date().toISOString();
     const payload = {
-      ...timings,
-      updatedAt: new Date().toISOString(),
+      breakfast: timings.breakfast,
+      lunch: timings.lunch,
+      snacks: timings.snacks,
+      dinner: timings.dinner,
+      timezone: 'Asia/Kolkata',
+      updatedAt: nowIso,
       updatedBy: adminEmail,
     };
 
-    // 2. Persist to Firestore if available
     if (db && isFirebaseConfigured()) {
       try {
         await setDoc(doc(db, 'appConfig', 'mealTimings'), payload);
+        await addDoc(collection(db, 'auditLogs'), {
+          action: 'update_timings',
+          performedBy: adminEmail,
+          timestamp: nowIso,
+          details: `Updated meal timings (Breakfast ${timings.breakfast.startTime}-${timings.breakfast.endTime}, Lunch ${timings.lunch.startTime}-${timings.lunch.endTime}, Snacks ${timings.snacks.startTime}-${timings.snacks.endTime}, Dinner ${timings.dinner.startTime}-${timings.dinner.endTime})`,
+          targetId: 'appConfig/mealTimings',
+        });
       } catch (err: any) {
         console.warn('[mealTimingService] Failed to save timings to Firestore:', err);
         return {
@@ -183,7 +238,6 @@ export const mealTimingService = {
       }
     }
 
-    // 3. Update local caches and listeners
     notifyListeners(timings);
     return { success: true };
   },

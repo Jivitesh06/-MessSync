@@ -96,7 +96,7 @@ export const DishSearchModal: React.FC<DishSearchModalProps> = ({
             <div className="text-center py-8 text-slate-400 text-sm">
               <p>Type at least 2 characters to search Chitkara menu dishes.</p>
               <div className="flex flex-wrap justify-center gap-1.5 mt-3">
-                {['Paneer', 'Rajma', 'Dal Makhani', 'Chole', 'Kheer', 'Biryani'].map((sug) => (
+                {['Paneer', 'Rajma', 'Dal Makhani', 'Chana', 'Kheer', 'Bhature'].map((sug) => (
                   <button
                     key={sug}
                     onClick={() => setQueryText(sug)}

@@ -1,35 +1,52 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { WeekMenu, MealOccurrence } from '@/types/menu';
+import { RatingAggregate } from '@/types/rating';
 import { CurrentMealHero } from '@/components/student/CurrentMealHero';
 import { MealCard } from '@/components/student/MealCard';
 import { InstallPrompt } from '@/components/common/InstallPrompt';
 import { RatingModal } from '@/components/student/RatingModal';
-import { getSmartCurrentMeal, getTodayIST, formatFriendlyDate, formatTime12h } from '@/utils/dateUtils';
-import { Sparkles, CalendarDays, Search, WifiOff, Clock } from 'lucide-react';
+import { getSmartCurrentMeal, getTodayIST, formatFriendlyDate, formatTime12h, getNowInIST } from '@/utils/dateUtils';
+import { CalendarDays, Search } from 'lucide-react';
+import { mealTimingService } from '@/services/mealTimingService';
 
 interface HomePageProps {
   weekMenu: WeekMenu;
+  tomorrowMealsOverride?: MealOccurrence[];
+  liveAggregates: Record<string, RatingAggregate>;
   onNavigateToTab: (tab: any) => void;
   onOpenSearch: () => void;
 }
 
 export const HomePage: React.FC<HomePageProps> = ({
   weekMenu,
+  tomorrowMealsOverride,
+  liveAggregates,
   onNavigateToTab,
   onOpenSearch,
 }) => {
   const [selectedMealForRating, setSelectedMealForRating] = useState<MealOccurrence | null>(null);
+  const [now, setNow] = useState<Date>(getNowInIST());
+  const timings = mealTimingService.getCurrentTimings();
+
+  // Keep smart meal selection live without requiring page reload
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNow(getNowInIST());
+    }, 15000);
+    return () => clearInterval(timer);
+  }, []);
 
   const todayStr = getTodayIST();
   const todayMeals = weekMenu.days[todayStr] || Object.values(weekMenu.days)[0] || [];
 
-  // Tomorrow meals (for smart next-day breakfast after dinner)
+  // Tomorrow meals (uses preloaded Monday when today is Sunday)
   const allDates = Object.keys(weekMenu.days).sort();
   const todayIndex = allDates.indexOf(todayStr);
-  const tomorrowStr = todayIndex !== -1 && todayIndex + 1 < allDates.length ? allDates[todayIndex + 1] : undefined;
-  const tomorrowMeals = tomorrowStr ? weekMenu.days[tomorrowStr] : undefined;
+  const tomorrowStr =
+    todayIndex !== -1 && todayIndex + 1 < allDates.length ? allDates[todayIndex + 1] : undefined;
+  const tomorrowMeals = tomorrowStr ? weekMenu.days[tomorrowStr] : tomorrowMealsOverride;
 
-  const { meal: smartMeal, isTomorrow } = getSmartCurrentMeal(todayMeals, tomorrowMeals);
+  const { meal: smartMeal, isTomorrow } = getSmartCurrentMeal(todayMeals, tomorrowMeals, now);
 
   return (
     <div className="space-y-6 pb-20">
@@ -57,12 +74,15 @@ export const HomePage: React.FC<HomePageProps> = ({
             </h2>
           </div>
           <span className="text-xs font-semibold text-chitkara">
-            {isTomorrow ? `Starts ${formatTime12h(smartMeal?.startTime || '07:30')}` : 'Live Status'}
+            {isTomorrow
+              ? `Starts ${formatTime12h(smartMeal?.startTime || timings.breakfast.startTime)}`
+              : 'Live Status'}
           </span>
         </div>
 
         <CurrentMealHero
           meal={smartMeal}
+          liveAggregate={smartMeal ? liveAggregates[smartMeal.id] : null}
           isTomorrow={isTomorrow}
           onRateClick={(meal) => setSelectedMealForRating(meal)}
           onViewDayMenu={() => {
@@ -100,6 +120,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             <MealCard
               key={meal.id}
               meal={meal}
+              liveAggregate={liveAggregates[meal.id]}
               onRateClick={(m) => setSelectedMealForRating(m)}
             />
           ))}

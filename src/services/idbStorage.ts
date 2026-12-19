@@ -1,17 +1,17 @@
 import { openDB, DBSchema, IDBPDatabase } from 'idb';
-import { WeekMenu } from '@/types/menu';
+import { RecurringMenuTemplate, WeekMenu } from '@/types/menu';
 import { RatingAggregate, PendingRatingQueueItem } from '@/types/rating';
 
 interface MessSyncDB extends DBSchema {
   menus: {
-    key: string; // weekId (e.g., "week-2026-10-12")
+    key: string; // weekId (e.g., "week-2026-12-14")
     value: {
       week: WeekMenu;
       cachedAt: string;
     };
   };
   aggregates: {
-    key: string; // mealId (e.g., "2026-10-15-lunch")
+    key: string; // mealId (e.g., "2026-12-19-lunch")
     value: RatingAggregate;
   };
   myRatings: {
@@ -35,19 +35,24 @@ interface MessSyncDB extends DBSchema {
 }
 
 const DB_NAME = 'messsync_offline_db';
-const DB_VERSION = 1;
+// Bumped to v2 to purge obsolete pre-official menus and fake rating aggregates while preserving user ratings/pending queue.
+const DB_VERSION = 2;
 
 let dbPromise: Promise<IDBPDatabase<MessSyncDB>> | null = null;
 
 function getDB() {
   if (!dbPromise) {
     dbPromise = openDB<MessSyncDB>(DB_NAME, DB_VERSION, {
-      upgrade(db) {
+      upgrade(db, oldVersion, _newVersion, transaction) {
         if (!db.objectStoreNames.contains('menus')) {
           db.createObjectStore('menus', { keyPath: 'week.id' });
+        } else if (oldVersion < 2) {
+          transaction.objectStore('menus').clear();
         }
         if (!db.objectStoreNames.contains('aggregates')) {
           db.createObjectStore('aggregates', { keyPath: 'mealId' });
+        } else if (oldVersion < 2) {
+          transaction.objectStore('aggregates').clear();
         }
         if (!db.objectStoreNames.contains('myRatings')) {
           db.createObjectStore('myRatings', { keyPath: 'mealId' });
@@ -57,6 +62,8 @@ function getDB() {
         }
         if (!db.objectStoreNames.contains('meta')) {
           db.createObjectStore('meta');
+        } else if (oldVersion < 2) {
+          transaction.objectStore('meta').delete('recurring_menu_template');
         }
       },
     });
@@ -65,8 +72,9 @@ function getDB() {
 }
 
 export const idbStorage = {
-  // Save or update a week menu in local IndexedDB
+  // Save or update a published week menu in local IndexedDB
   async saveWeekMenu(week: WeekMenu): Promise<void> {
+    if (!week || !week.isPublished) return;
     try {
       const db = await getDB();
       await db.put('menus', {
@@ -103,7 +111,29 @@ export const idbStorage = {
     }
   },
 
-  // Save rating aggregate
+  // Save published recurring menu template for offline materialization
+  async saveRecurringTemplate(template: RecurringMenuTemplate): Promise<void> {
+    if (!template || !template.isPublished) return;
+    try {
+      const db = await getDB();
+      await db.put('meta', template, 'recurring_menu_template');
+      await db.put('meta', new Date().toISOString(), 'last_sync_timestamp');
+    } catch (err) {
+      console.warn('idbStorage.saveRecurringTemplate error:', err);
+    }
+  },
+
+  async getRecurringTemplate(): Promise<RecurringMenuTemplate | null> {
+    try {
+      const db = await getDB();
+      const tpl = await db.get('meta', 'recurring_menu_template');
+      return tpl || null;
+    } catch {
+      return null;
+    }
+  },
+
+  // Save confirmed rating aggregate
   async saveRatingAggregate(agg: RatingAggregate): Promise<void> {
     try {
       const db = await getDB();
@@ -119,7 +149,7 @@ export const idbStorage = {
       const db = await getDB();
       const res = await db.get('aggregates', mealId);
       return res || null;
-    } catch (err) {
+    } catch {
       return null;
     }
   },
@@ -145,7 +175,7 @@ export const idbStorage = {
       const db = await getDB();
       const res = await db.get('myRatings', mealId);
       return res || null;
-    } catch (err) {
+    } catch {
       return null;
     }
   },
@@ -164,7 +194,7 @@ export const idbStorage = {
     try {
       const db = await getDB();
       return await db.getAll('pendingRatings');
-    } catch (err) {
+    } catch {
       return [];
     }
   },

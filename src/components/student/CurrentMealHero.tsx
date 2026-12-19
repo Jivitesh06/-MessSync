@@ -2,12 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { MealOccurrence } from '@/types/menu';
 import { computeMealStatus, formatTime12h, formatFriendlyDate, getNowInIST } from '@/utils/dateUtils';
 import { DishChip } from './DishChip';
-import { Star, Clock, Sparkles, ChevronRight, AlertCircle } from 'lucide-react';
-import { ratingService } from '@/services/ratingService';
+import { Star, Clock, ChevronRight } from 'lucide-react';
 import { RatingAggregate } from '@/types/rating';
 
 interface CurrentMealHeroProps {
   meal: MealOccurrence | null;
+  liveAggregate?: RatingAggregate | null;
   isTomorrow?: boolean;
   onRateClick: (meal: MealOccurrence) => void;
   onViewDayMenu?: () => void;
@@ -15,13 +15,13 @@ interface CurrentMealHeroProps {
 
 export const CurrentMealHero: React.FC<CurrentMealHeroProps> = ({
   meal,
+  liveAggregate,
   isTomorrow = false,
   onRateClick,
   onViewDayMenu,
 }) => {
   // Tick every 15 seconds so status and countdown update automatically without page reload
   const [now, setNow] = useState<Date>(getNowInIST());
-  const [liveAggregate, setLiveAggregate] = useState<RatingAggregate | null>(null);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -29,15 +29,6 @@ export const CurrentMealHero: React.FC<CurrentMealHeroProps> = ({
     }, 15000);
     return () => clearInterval(timer);
   }, []);
-
-  // Subscribe to live rating updates for this meal
-  useEffect(() => {
-    if (!meal) return;
-    const unsub = ratingService.subscribeToRating(meal.id, (agg) => {
-      setLiveAggregate(agg);
-    });
-    return unsub;
-  }, [meal?.id]);
 
   if (!meal) {
     return (
@@ -48,8 +39,8 @@ export const CurrentMealHero: React.FC<CurrentMealHeroProps> = ({
   }
 
   const statusInfo = computeMealStatus(meal, now);
-  const ratingAvg = liveAggregate ? liveAggregate.average : (meal.ratingSummary?.average ?? 0);
-  const ratingCount = liveAggregate ? liveAggregate.count : (meal.ratingSummary?.count ?? 0);
+  const ratingAvg = liveAggregate ? liveAggregate.average : 0;
+  const ratingCount = liveAggregate ? liveAggregate.count : 0;
 
   return (
     <div className="relative overflow-hidden bg-white rounded-2xl border border-slate-200/90 shadow-elevated transition-all">
@@ -87,7 +78,7 @@ export const CurrentMealHero: React.FC<CurrentMealHeroProps> = ({
         </div>
 
         {/* Meal Name & Countdown */}
-        <div className="flex items-baseline justify-between gap-3 mb-4">
+        <div className="flex items-baseline justify-between gap-3 mb-4 flex-wrap">
           <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
             {meal.name}
           </h2>
@@ -107,13 +98,13 @@ export const CurrentMealHero: React.FC<CurrentMealHeroProps> = ({
                 <span>{ratingAvg.toFixed(1)}</span>
               </div>
               <span className="text-xs text-slate-500">
-                Based on <strong className="text-slate-700 font-semibold">{ratingCount}</strong> student ratings
+                Based on <strong className="text-slate-700 font-semibold">{ratingCount}</strong> student rating{ratingCount !== 1 ? 's' : ''}
               </span>
             </>
           ) : (
             <div className="flex items-center gap-1.5 text-xs text-slate-500 font-medium bg-slate-50 px-2.5 py-1 rounded-md border border-slate-200/60">
               <Star className="w-3.5 h-3.5 text-amber-400/60" />
-              <span>No ratings yet — be the first to rate</span>
+              <span>No ratings yet</span>
             </div>
           )}
         </div>
@@ -121,7 +112,7 @@ export const CurrentMealHero: React.FC<CurrentMealHeroProps> = ({
         {/* Dishes List */}
         <div className="mb-6">
           <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2.5">
-            Today's Dishes & Specialties
+            {isTomorrow ? "Tomorrow's Dishes" : "Today's Dishes"}
           </h3>
           <div className="flex flex-wrap gap-2">
             {meal.dishes.map((dish) => (

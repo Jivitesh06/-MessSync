@@ -1,28 +1,19 @@
-import React, { useState } from 'react';
-import { WeekMenu, MealOccurrence, Dish } from '@/types/menu';
-import {
-  Plus,
-  Trash2,
-  Copy,
-  Clock,
-  Save,
-  Send,
-  Sparkles,
-  Check,
-  ChevronDown,
-  ChevronUp,
-} from 'lucide-react';
-import { formatTime12h, formatFriendlyDate } from '@/utils/dateUtils';
+import React, { useState, useEffect } from 'react';
+import { WeekMenu, Dish } from '@/types/menu';
+import { Plus, Trash2, Copy, Clock, Save, Send, Check, AlertCircle, Repeat } from 'lucide-react';
+import { formatFriendlyDate } from '@/utils/dateUtils';
 
 interface ManualEditorViewProps {
   initialMenu: WeekMenu;
   onPublish: (updatedMenu: WeekMenu, summary: string) => Promise<void>;
-  onSaveDraft: (menu: WeekMenu) => void;
+  onPublishRecurring?: (updatedMenu: WeekMenu, summary: string) => Promise<void>;
+  onSaveDraft: (menu: WeekMenu) => Promise<void>;
 }
 
 export const ManualEditorView: React.FC<ManualEditorViewProps> = ({
   initialMenu,
   onPublish,
+  onPublishRecurring,
   onSaveDraft,
 }) => {
   const [menu, setMenu] = useState<WeekMenu>(initialMenu);
@@ -31,21 +22,24 @@ export const ManualEditorView: React.FC<ManualEditorViewProps> = ({
   const [selectedSlot, setSelectedSlot] = useState<string>('lunch');
 
   const [newDishName, setNewDishName] = useState<string>('');
-  const [newDishCategory, setNewDishCategory] = useState<Dish['category']>('Main');
-  const [isVeg, setIsVeg] = useState<boolean>(true);
+  const [newDishCategory] = useState<Dish['category']>('Main');
 
   const [copyTargetDate, setCopyTargetDate] = useState<string>(availableDates[1] || '');
   const [showCopyModal, setShowCopyModal] = useState<boolean>(false);
   const [isPublishing, setIsPublishing] = useState<boolean>(false);
   const [successNote, setSuccessNote] = useState<string | null>(null);
+  const [errorNote, setErrorNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    setMenu(initialMenu);
+  }, [initialMenu.id]);
 
   const currentMeals = menu.days[selectedDate] || [];
   const currentMeal = currentMeals.find((m) => m.slotId === selectedSlot) || currentMeals[0];
 
-  // Update meal timings
   const handleTimingChange = (start: string, end: string) => {
     if (!currentMeal) return;
-    const updated = { ...menu };
+    const updated: WeekMenu = JSON.parse(JSON.stringify(menu));
     const meal = updated.days[selectedDate]?.find((m) => m.id === currentMeal.id);
     if (meal) {
       meal.startTime = start;
@@ -54,28 +48,29 @@ export const ManualEditorView: React.FC<ManualEditorViewProps> = ({
     setMenu(updated);
   };
 
-  // Add dish
   const handleAddDish = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newDishName.trim() || !currentMeal) return;
 
-    const updated = { ...menu };
+    const updated: WeekMenu = JSON.parse(JSON.stringify(menu));
     const meal = updated.days[selectedDate]?.find((m) => m.id === currentMeal.id);
     if (meal) {
+      const name = newDishName.trim();
       meal.dishes.push({
         id: `${meal.id}-m-${Date.now()}`,
-        name: newDishName.trim(),
+        name,
         category: newDishCategory,
-        isVegetarian: isVeg,
+        isVegetarian: !/\b(egg|chicken|mutton|fish|meat)\b/i.test(name),
+        ...(name.includes('/') ? { isAlternative: true } : {}),
       });
     }
     setMenu(updated);
     setNewDishName('');
   };
 
-  // Delete dish
   const handleDeleteDish = (dishId: string) => {
-    const updated = { ...menu };
+    if (!currentMeal) return;
+    const updated: WeekMenu = JSON.parse(JSON.stringify(menu));
     const meal = updated.days[selectedDate]?.find((m) => m.id === currentMeal.id);
     if (meal) {
       meal.dishes = meal.dishes.filter((d) => d.id !== dishId);
@@ -83,10 +78,9 @@ export const ManualEditorView: React.FC<ManualEditorViewProps> = ({
     setMenu(updated);
   };
 
-  // Copy meal to another day
   const handleCopyMeal = () => {
     if (!currentMeal || !copyTargetDate) return;
-    const updated = { ...menu };
+    const updated: WeekMenu = JSON.parse(JSON.stringify(menu));
     const targetMeals = updated.days[copyTargetDate];
     if (targetMeals) {
       const existingInTarget = targetMeals.find((m) => m.slotId === currentMeal.slotId);
@@ -98,27 +92,53 @@ export const ManualEditorView: React.FC<ManualEditorViewProps> = ({
     }
     setMenu(updated);
     setShowCopyModal(false);
-    setSuccessNote(`Copied ${currentMeal.name} to ${formatFriendlyDate(copyTargetDate)}!`);
+    setSuccessNote(`Copied ${currentMeal.name} to ${formatFriendlyDate(copyTargetDate)}.`);
     setTimeout(() => setSuccessNote(null), 3000);
   };
 
-  // Save changes & publish
-  const handlePublishNow = async () => {
-    setIsPublishing(true);
+  const handleSaveDraftClick = async () => {
+    setErrorNote(null);
     try {
-      await onPublish(menu, 'Manual menu adjustments by administrator');
-      setIsPublishing(false);
-      setSuccessNote('Published successfully! Connected students updated.');
+      await onSaveDraft(menu);
+      setSuccessNote('Saved as draft in Firestore.');
+      setTimeout(() => setSuccessNote(null), 2500);
+    } catch (err: any) {
+      setErrorNote(err?.message || 'Failed to save draft.');
+    }
+  };
+
+  const handlePublishOverride = async () => {
+    setIsPublishing(true);
+    setErrorNote(null);
+    try {
+      await onPublish(menu, `Date-specific week override for ${menu.label}`);
+      setSuccessNote('Published week override! Connected students updated.');
       setTimeout(() => setSuccessNote(null), 3000);
-    } catch (err) {
+    } catch (err: any) {
+      setErrorNote(err?.message || 'Failed to publish menu override.');
+    } finally {
+      setIsPublishing(false);
+    }
+  };
+
+  const handlePublishRecurringClick = async () => {
+    if (!onPublishRecurring) return;
+    setIsPublishing(true);
+    setErrorNote(null);
+    try {
+      await onPublishRecurring(menu, 'Updated recurring weekly mess menu template');
+      setSuccessNote('Published recurring weekly template! Applies to all weeks without overrides.');
+      setTimeout(() => setSuccessNote(null), 3000);
+    } catch (err: any) {
+      setErrorNote(err?.message || 'Failed to publish recurring menu.');
+    } finally {
       setIsPublishing(false);
     }
   };
 
   return (
     <div className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/90 shadow-subtle space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+      <div className="flex flex-col gap-3 pb-4 border-b border-slate-100">
         <div>
           <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
             Manual Menu Management
@@ -127,30 +147,38 @@ export const ManualEditorView: React.FC<ManualEditorViewProps> = ({
             Manual Schedule Editor
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Add or edit individual dishes, adjust meal service hours, or copy menus across days.
+            Edit dishes, manage date-specific week overrides, or update the global recurring weekly template.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto">
+        <div className="flex items-center gap-2 flex-wrap">
           <button
-            onClick={() => {
-              onSaveDraft(menu);
-              setSuccessNote('Saved as Draft!');
-              setTimeout(() => setSuccessNote(null), 2500);
-            }}
-            className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-colors"
+            onClick={handleSaveDraftClick}
+            disabled={isPublishing}
+            className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-colors"
           >
             <Save className="w-4 h-4 text-slate-500" />
             <span>Save Draft</span>
           </button>
 
+          {onPublishRecurring && (
+            <button
+              onClick={handlePublishRecurringClick}
+              disabled={isPublishing}
+              className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-xs transition-colors active-press disabled:opacity-60"
+            >
+              <Repeat className="w-4 h-4" />
+              <span>{isPublishing ? 'Publishing...' : 'Publish Recurring Menu'}</span>
+            </button>
+          )}
+
           <button
-            onClick={handlePublishNow}
+            onClick={handlePublishOverride}
             disabled={isPublishing}
-            className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-chitkara hover:bg-chitkara-dark text-white font-extrabold text-xs shadow-xs transition-colors active-press"
+            className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-chitkara hover:bg-chitkara-dark text-white font-extrabold text-xs shadow-xs transition-colors active-press disabled:opacity-60"
           >
             <Send className="w-4 h-4" />
-            <span>{isPublishing ? 'Publishing...' : 'Publish Changes'}</span>
+            <span>{isPublishing ? 'Publishing...' : 'Publish Week Override'}</span>
           </button>
         </div>
       </div>
@@ -162,6 +190,13 @@ export const ManualEditorView: React.FC<ManualEditorViewProps> = ({
         </div>
       )}
 
+      {errorNote && (
+        <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs font-bold flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 text-red-600" />
+          <span>{errorNote}</span>
+        </div>
+      )}
+
       {/* Day Selector */}
       <div className="space-y-1.5">
         <label className="text-xs font-bold uppercase tracking-wider text-slate-600">
@@ -170,7 +205,7 @@ export const ManualEditorView: React.FC<ManualEditorViewProps> = ({
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1">
           {availableDates.map((dateStr) => {
             const dayMeals = menu.days[dateStr] || [];
-            const dayName = dayMeals[0]?.dayOfWeek || 'Day';
+            const dayName = dayMeals[0]?.dayOfWeek || dateStr;
             const isSelected = dateStr === selectedDate;
 
             return (
@@ -213,7 +248,6 @@ export const ManualEditorView: React.FC<ManualEditorViewProps> = ({
         ))}
       </div>
 
-      {/* Current Meal Details Box */}
       {currentMeal && (
         <div className="bg-slate-50/70 rounded-2xl p-4 sm:p-5 border border-slate-200 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -226,7 +260,6 @@ export const ManualEditorView: React.FC<ManualEditorViewProps> = ({
               </p>
             </div>
 
-            {/* Timings and Copy actions */}
             <div className="flex items-center gap-2 flex-wrap">
               <div className="flex items-center gap-1.5 bg-white px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700">
                 <Clock className="w-3.5 h-3.5 text-slate-400" />
@@ -257,9 +290,8 @@ export const ManualEditorView: React.FC<ManualEditorViewProps> = ({
             </div>
           </div>
 
-          {/* Dishes List */}
           <div className="space-y-2">
-            {currentMeal.dishes.map((dish, idx) => (
+            {currentMeal.dishes.map((dish) => (
               <div
                 key={dish.id}
                 className="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between gap-3"
@@ -268,7 +300,7 @@ export const ManualEditorView: React.FC<ManualEditorViewProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      const updated = { ...menu };
+                      const updated: WeekMenu = JSON.parse(JSON.stringify(menu));
                       const m = updated.days[selectedDate]?.find((x) => x.id === currentMeal.id);
                       const d = m?.dishes.find((x) => x.id === dish.id);
                       if (d) d.isVegetarian = !d.isVegetarian;
@@ -285,10 +317,13 @@ export const ManualEditorView: React.FC<ManualEditorViewProps> = ({
                     type="text"
                     value={dish.name}
                     onChange={(e) => {
-                      const updated = { ...menu };
+                      const updated: WeekMenu = JSON.parse(JSON.stringify(menu));
                       const m = updated.days[selectedDate]?.find((x) => x.id === currentMeal.id);
                       const d = m?.dishes.find((x) => x.id === dish.id);
-                      if (d) d.name = e.target.value;
+                      if (d) {
+                        d.name = e.target.value;
+                        d.isAlternative = e.target.value.includes('/');
+                      }
                       setMenu(updated);
                     }}
                     className="flex-1 text-sm font-semibold text-slate-800 bg-transparent focus:bg-slate-50 px-2 py-0.5 rounded-md focus:outline-hidden"
@@ -297,7 +332,7 @@ export const ManualEditorView: React.FC<ManualEditorViewProps> = ({
                   <select
                     value={dish.category || 'Main'}
                     onChange={(e) => {
-                      const updated = { ...menu };
+                      const updated: WeekMenu = JSON.parse(JSON.stringify(menu));
                       const m = updated.days[selectedDate]?.find((x) => x.id === currentMeal.id);
                       const d = m?.dishes.find((x) => x.id === dish.id);
                       if (d) d.category = e.target.value as Dish['category'];
@@ -327,13 +362,12 @@ export const ManualEditorView: React.FC<ManualEditorViewProps> = ({
             ))}
           </div>
 
-          {/* Add Dish Form */}
           <form onSubmit={handleAddDish} className="flex items-center gap-2 pt-1 flex-wrap sm:flex-nowrap">
             <input
               type="text"
               value={newDishName}
               onChange={(e) => setNewDishName(e.target.value)}
-              placeholder="Dish name (e.g. Kadai Paneer, Roti)..."
+              placeholder="Dish name (use '/' for alternate-week items)..."
               className="flex-1 text-xs sm:text-sm rounded-xl border border-slate-300 p-2.5 text-slate-800 bg-white focus:outline-hidden focus:border-chitkara"
             />
             <button
@@ -347,7 +381,6 @@ export const ManualEditorView: React.FC<ManualEditorViewProps> = ({
         </div>
       )}
 
-      {/* Copy Modal */}
       {showCopyModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
           <div className="w-full max-w-sm bg-white rounded-2xl p-5 shadow-xl border border-slate-200 space-y-4">

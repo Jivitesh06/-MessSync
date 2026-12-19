@@ -1,18 +1,19 @@
 import React, { useState } from 'react';
 import { WeekMenu, MealOccurrence } from '@/types/menu';
-import { Star, TrendingUp, Award, ThumbsUp, MessageSquare, Filter } from 'lucide-react';
-import { formatTime12h, formatFriendlyDate } from '@/utils/dateUtils';
+import { RatingAggregate } from '@/types/rating';
+import { Star, Award } from 'lucide-react';
 import { RatingModal } from '@/components/student/RatingModal';
 
 interface RatingsPageProps {
   weekMenu: WeekMenu;
+  liveAggregates: Record<string, RatingAggregate>;
 }
 
-export const RatingsPage: React.FC<RatingsPageProps> = ({ weekMenu }) => {
+export const RatingsPage: React.FC<RatingsPageProps> = ({ weekMenu, liveAggregates }) => {
   const [selectedSlot, setSelectedSlot] = useState<string>('all');
   const [selectedMealForRating, setSelectedMealForRating] = useState<MealOccurrence | null>(null);
 
-  // Flatten all meals
+  // Flatten all meals in this week
   const allMeals: MealOccurrence[] = [];
   Object.values(weekMenu.days).forEach((meals) => {
     meals.forEach((m) => allMeals.push(m));
@@ -23,20 +24,22 @@ export const RatingsPage: React.FC<RatingsPageProps> = ({ weekMenu }) => {
     ? allMeals
     : allMeals.filter((m) => m.slotId === selectedSlot);
 
-  // Derive authentic ratings without mock fallbacks
-  const ratedMeals = allMeals.filter((m) => (m.ratingSummary?.count ?? 0) > 0);
-  const totalRatingsCampus = ratedMeals.reduce((acc, m) => acc + (m.ratingSummary?.count ?? 0), 0);
+  // Derive strictly from live confirmed Firestore aggregates for THIS week's meal occurrences
+  const ratedMeals = allMeals.filter((m) => (liveAggregates[m.id]?.count ?? 0) > 0);
+  const totalRatingsCampus = ratedMeals.reduce(
+    (acc, m) => acc + (liveAggregates[m.id]?.count ?? 0),
+    0
+  );
   const totalScoreSum = ratedMeals.reduce(
-    (acc, m) => acc + (m.ratingSummary?.average ?? 0) * (m.ratingSummary?.count ?? 0),
+    (acc, m) => acc + (liveAggregates[m.id]?.average ?? 0) * (liveAggregates[m.id]?.count ?? 0),
     0
   );
   const campusOverallAvg =
     totalRatingsCampus > 0 ? (totalScoreSum / totalRatingsCampus).toFixed(2) : '—';
 
-  // Sort by rating
   const sortedByRating = [...filteredMeals]
-    .filter((m) => (m.ratingSummary?.count ?? 0) > 0)
-    .sort((a, b) => (b.ratingSummary?.average ?? 0) - (a.ratingSummary?.average ?? 0));
+    .filter((m) => (liveAggregates[m.id]?.count ?? 0) > 0)
+    .sort((a, b) => (liveAggregates[b.id]?.average ?? 0) - (liveAggregates[a.id]?.average ?? 0));
 
   const topMeals = sortedByRating.slice(0, 5);
 
@@ -52,13 +55,13 @@ export const RatingsPage: React.FC<RatingsPageProps> = ({ weekMenu }) => {
           Campus Mess Leaderboard
         </h2>
         <p className="text-xs text-slate-300 mt-1">
-          Real-time, verified feedback from Chitkara hostel residents.
+          Confirmed live ratings for {weekMenu.label}.
         </p>
 
         <div className="grid grid-cols-2 gap-3 mt-4 pt-4 border-t border-slate-700/80">
           <div className="bg-white/10 rounded-xl p-3">
             <span className="text-[11px] uppercase tracking-wider text-slate-300 block">
-              Campus Average
+              Week Average
             </span>
             <div className="flex items-baseline gap-1 mt-0.5">
               <span className="text-2xl font-black text-amber-400">{campusOverallAvg}</span>
@@ -71,7 +74,7 @@ export const RatingsPage: React.FC<RatingsPageProps> = ({ weekMenu }) => {
             </span>
             <div className="flex items-baseline gap-1 mt-0.5">
               <span className="text-2xl font-black text-white">{totalRatingsCampus}</span>
-              <span className="text-xs text-slate-300">reviews</span>
+              <span className="text-xs text-slate-300">ratings</span>
             </div>
           </div>
         </div>
@@ -113,15 +116,16 @@ export const RatingsPage: React.FC<RatingsPageProps> = ({ weekMenu }) => {
           {topMeals.length === 0 ? (
             <div className="bg-white rounded-xl p-8 border border-slate-200/80 text-center space-y-2">
               <Award className="w-8 h-8 text-slate-300 mx-auto" />
-              <p className="text-sm font-semibold text-slate-700">No student ratings recorded yet</p>
+              <p className="text-sm font-semibold text-slate-700">No ratings yet</p>
               <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                Ratings will appear here in real-time as Chitkara students rate meals from the home screen.
+                Confirmed ratings for this week will appear here in real time as students rate meals.
               </p>
             </div>
           ) : (
             topMeals.map((meal, idx) => {
-              const avg = meal.ratingSummary?.average ?? 0;
-              const count = meal.ratingSummary?.count ?? 0;
+              const agg = liveAggregates[meal.id];
+              const avg = agg?.average ?? 0;
+              const count = agg?.count ?? 0;
 
               return (
                 <div
@@ -159,7 +163,7 @@ export const RatingsPage: React.FC<RatingsPageProps> = ({ weekMenu }) => {
                         <span>{avg.toFixed(1)}</span>
                       </div>
                       <span className="text-[10px] text-slate-400 block mt-0.5">
-                        {count} ratings
+                        {count} rating{count !== 1 ? 's' : ''}
                       </span>
                     </div>
 

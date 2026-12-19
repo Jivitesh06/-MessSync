@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { MealOccurrence } from '@/types/menu';
 import { computeMealStatus, formatTime12h } from '@/utils/dateUtils';
 import { DishChip } from './DishChip';
@@ -8,33 +8,26 @@ import { RatingAggregate, RatingRecord } from '@/types/rating';
 
 interface MealCardProps {
   meal: MealOccurrence;
+  liveAggregate?: RatingAggregate | null;
   onRateClick: (meal: MealOccurrence) => void;
   defaultExpanded?: boolean;
 }
 
 export const MealCard: React.FC<MealCardProps> = ({
   meal,
+  liveAggregate,
   onRateClick,
-  defaultExpanded = false,
 }) => {
-  const [liveAggregate, setLiveAggregate] = useState<RatingAggregate | null>(null);
   const [showReviews, setShowReviews] = useState<boolean>(false);
   const [reviews, setReviews] = useState<RatingRecord[]>([]);
   const [loadingReviews, setLoadingReviews] = useState<boolean>(false);
 
-  useEffect(() => {
-    const unsub = ratingService.subscribeToRating(meal.id, (agg) => {
-      setLiveAggregate(agg);
-    });
-    return unsub;
-  }, [meal.id]);
-
   const statusInfo = computeMealStatus(meal);
-  const ratingAvg = liveAggregate ? liveAggregate.average : (meal.ratingSummary?.average ?? 0);
-  const ratingCount = liveAggregate ? liveAggregate.count : (meal.ratingSummary?.count ?? 0);
+  const ratingAvg = liveAggregate ? liveAggregate.average : 0;
+  const ratingCount = liveAggregate ? liveAggregate.count : 0;
 
   const handleToggleReviews = async () => {
-    if (!showReviews && reviews.length === 0) {
+    if (!showReviews) {
       setLoadingReviews(true);
       const revs = await ratingService.getMealReviews(meal.id);
       setReviews(revs);
@@ -49,7 +42,7 @@ export const MealCard: React.FC<MealCardProps> = ({
         {/* Header: Title, Timings, Status Badge */}
         <div className="flex items-start justify-between gap-2 mb-3">
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <h3 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
                 {meal.name}
               </h3>
@@ -95,7 +88,7 @@ export const MealCard: React.FC<MealCardProps> = ({
             className="flex items-center gap-1 text-slate-500 hover:text-slate-800 font-medium py-1 transition-colors"
           >
             <MessageSquare className="w-3.5 h-3.5 text-slate-400" />
-            <span>Student Feedback</span>
+            <span>Student Feedback{ratingCount > 0 ? ` (${ratingCount})` : ''}</span>
             {showReviews ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           </button>
 
@@ -111,7 +104,7 @@ export const MealCard: React.FC<MealCardProps> = ({
         {showReviews && (
           <div className="mt-3 pt-3 border-t border-slate-100 text-xs space-y-3 bg-slate-50/70 -mx-4 -mb-4 p-4">
             {/* Tag breakdown */}
-            {liveAggregate?.tagCounts && (
+            {liveAggregate?.tagCounts && Object.values(liveAggregate.tagCounts).some((c) => c > 0) && (
               <div>
                 <p className="font-semibold text-slate-600 mb-1.5">What students like:</p>
                 <div className="flex flex-wrap gap-1.5">
@@ -136,7 +129,7 @@ export const MealCard: React.FC<MealCardProps> = ({
               {loadingReviews ? (
                 <p className="text-slate-400">Loading student reviews...</p>
               ) : reviews.length === 0 ? (
-                <p className="text-slate-400 italic">No written reviews yet. Be the first to add one!</p>
+                <p className="text-slate-400 italic">No ratings yet. Be the first to rate this meal!</p>
               ) : (
                 <div className="space-y-2">
                   {reviews.map((r) => (

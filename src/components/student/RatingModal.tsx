@@ -3,7 +3,7 @@ import { MealOccurrence } from '@/types/menu';
 import { FeedbackTag, AVAILABLE_FEEDBACK_TAGS, RatingRecord } from '@/types/rating';
 import { ratingService } from '@/services/ratingService';
 import { Star, X, Check, WifiOff, AlertCircle } from 'lucide-react';
-import { formatTime12h, formatFriendlyDate } from '@/utils/dateUtils';
+import { formatFriendlyDate } from '@/utils/dateUtils';
 
 interface RatingModalProps {
   meal: MealOccurrence | null;
@@ -25,16 +25,17 @@ export const RatingModal: React.FC<RatingModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [existingRating, setExistingRating] = useState<RatingRecord | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen && meal) {
       setSuccessMessage(null);
-      // Check if device previously rated
+      setErrorMessage(null);
       ratingService.getMyExistingRating(meal.id).then((rec) => {
         if (rec) {
           setExistingRating(rec);
           setStars(rec.rating);
-          setSelectedTags(rec.tags);
+          setSelectedTags(rec.tags || []);
           setComment(rec.comment || '');
         } else {
           setExistingRating(null);
@@ -59,6 +60,7 @@ export const RatingModal: React.FC<RatingModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
+    setErrorMessage(null);
 
     try {
       const res = await ratingService.submitRating({
@@ -72,11 +74,13 @@ export const RatingModal: React.FC<RatingModalProps> = ({
       });
 
       if (res.isOfflinePending) {
-        setSuccessMessage('Rating saved offline! It will sync automatically when back online.');
+        setSuccessMessage(
+          'Saved as pending offline. It will not count in the public average until confirmed when you reconnect.'
+        );
       } else if (res.isEdit) {
-        setSuccessMessage('Your rating was updated! Thanks for keeping the menu accurate.');
+        setSuccessMessage('Your rating was updated! Thanks for keeping the feedback accurate.');
       } else {
-        setSuccessMessage('Thank you! Your rating has been counted in live campus feedback.');
+        setSuccessMessage('Thank you! Your confirmed rating is now live.');
       }
 
       onRatingSubmitted?.(meal.id);
@@ -85,8 +89,11 @@ export const RatingModal: React.FC<RatingModalProps> = ({
         setIsSubmitting(false);
         onClose();
       }, 1400);
-    } catch (err) {
-      console.error(err);
+    } catch (err: any) {
+      console.error('[RatingModal] Submit failed:', err);
+      setErrorMessage(
+        err?.message || 'Could not submit your rating right now. Please check your connection and try again.'
+      );
       setIsSubmitting(false);
     }
   };
@@ -106,7 +113,7 @@ export const RatingModal: React.FC<RatingModalProps> = ({
               {formatFriendlyDate(meal.date)} • {meal.name}
             </span>
             <h3 className="text-xl font-extrabold text-slate-900 tracking-tight">
-              Rate Today's Meal
+              Rate Meal
             </h3>
           </div>
           <button
@@ -129,12 +136,19 @@ export const RatingModal: React.FC<RatingModalProps> = ({
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-5">
-              {/* Device 1-rating notice if editing */}
+              {errorMessage && (
+                <div className="flex items-start gap-2 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800">
+                  <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                  <span>{errorMessage}</span>
+                </div>
+              )}
+
+              {/* Edit notice */}
               {existingRating && (
                 <div className="flex items-start gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
                   <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                   <div>
-                    <span className="font-bold">You have already rated this meal.</span> Submitting now will edit your previous rating and recalculate the average without double-counting.
+                    <span className="font-bold">You have already rated this meal.</span> Submitting now will update your previous rating without creating a duplicate.
                   </div>
                 </div>
               )}
@@ -168,11 +182,11 @@ export const RatingModal: React.FC<RatingModalProps> = ({
                   })}
                 </div>
                 <p className="text-sm font-bold text-slate-700 mt-2">
-                  {stars === 5 && '🌟 Exceptional! Loved it'}
-                  {stars === 4 && '👍 Great and tasty'}
-                  {stars === 3 && '😐 Average mess meal'}
-                  {stars === 2 && '👎 Below expectations'}
-                  {stars === 1 && '⚠️ Very poor quality'}
+                  {stars === 5 && 'Exceptional! Loved it'}
+                  {stars === 4 && 'Great and tasty'}
+                  {stars === 3 && 'Average mess meal'}
+                  {stars === 2 && 'Below expectations'}
+                  {stars === 1 && 'Very poor quality'}
                 </p>
               </div>
 
@@ -214,7 +228,7 @@ export const RatingModal: React.FC<RatingModalProps> = ({
                 <textarea
                   value={comment}
                   onChange={(e) => setComment(e.target.value.slice(0, 300))}
-                  placeholder="e.g. Kadai paneer had great gravy, rotis were soft and fresh..."
+                  placeholder="Share honest feedback on taste, freshness, or serving temperature..."
                   rows={3}
                   className="w-full text-sm rounded-xl border border-slate-200 p-3 text-slate-800 placeholder-slate-400 focus:border-chitkara focus:ring-1 focus:ring-chitkara focus:outline-hidden"
                 />
@@ -224,7 +238,7 @@ export const RatingModal: React.FC<RatingModalProps> = ({
               {isOffline && (
                 <div className="flex items-center gap-2 text-xs text-amber-700 bg-amber-50 p-2.5 rounded-lg border border-amber-200">
                   <WifiOff className="w-4 h-4 shrink-0" />
-                  <span>You're offline. Rating will be saved to your device and submitted upon reconnection.</span>
+                  <span>You're offline. Rating will stay pending on this device and sync once reconnected.</span>
                 </div>
               )}
 
@@ -233,7 +247,7 @@ export const RatingModal: React.FC<RatingModalProps> = ({
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="w-full py-3 px-4 rounded-xl font-bold text-white bg-chitkara hover:bg-chitkara-dark shadow-xs transition-colors active-press flex items-center justify-center gap-2"
+                  className="w-full py-3 px-4 rounded-xl font-bold text-white bg-chitkara hover:bg-chitkara-dark shadow-xs transition-colors active-press flex items-center justify-center gap-2 disabled:opacity-60"
                 >
                   {isSubmitting ? (
                     <span>Submitting...</span>

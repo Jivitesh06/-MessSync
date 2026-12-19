@@ -27,7 +27,7 @@ export function getTodayIST(): string {
 }
 
 /**
- * Formats 24-hour time "07:00" to "7:00 AM"
+ * Formats 24-hour time "07:30" to "7:30 AM"
  */
 export function formatTime12h(time24: string): string {
   if (!time24 || !time24.includes(':')) return time24;

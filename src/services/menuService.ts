@@ -2,6 +2,7 @@ import {
   doc,
   getDoc,
   setDoc,
+  deleteDoc,
   onSnapshot,
   collection,
   query,
@@ -13,16 +14,21 @@ import {
 } from 'firebase/firestore';
 import { db, isFirebaseConfigured } from './firebase';
 import { idbStorage } from './idbStorage';
-import { WeekMenu, MenuDraft, MenuVersion, MealOccurrence } from '@/types/menu';
-import { buildWeekMenuForDate, CHITKARA_WEEK_TEMPLATE } from '@/data/chitkaraInitialMenu';
+import { WeekMenu, MenuDraft, MenuVersion, RecurringMenuTemplate } from '@/types/menu';
+import {
+  extractRecurringDaysFromWeekMenu,
+  materializeWeekFromRecurringTemplate,
+  OFFICIAL_MESS_GUIDELINES,
+  OFFICIAL_MENU_SOURCE,
+} from '@/data/chitkaraInitialMenu';
 import { getWeekBoundaries } from '@/utils/dateUtils';
-import { normalizeWeekMenuTimings } from './mealTimingService';
+import { mealTimingService, normalizeWeekMenuTimings } from './mealTimingService';
 
-// In-memory event bus for local reactive updates when Firestore is offline or in local mode
-type MenuListener = (menu: WeekMenu) => void;
+// In-memory event bus for local reactive updates
+type MenuListener = (menu: WeekMenu | null) => void;
 const localListeners = new Map<string, Set<MenuListener>>();
 
-function notifyLocalListeners(weekId: string, menu: WeekMenu) {
+function notifyLocalListeners(weekId: string, menu: WeekMenu | null) {
   const set = localListeners.get(weekId);
   if (set) {
     set.forEach((fn) => fn(menu));
@@ -31,144 +37,270 @@ function notifyLocalListeners(weekId: string, menu: WeekMenu) {
 
 export const menuService = {
   /**
-   * Retrieves week menu for a given date.
-   * Priority: Firestore (if online) -> IndexedDB -> Built-in Chitkara initial dataset.
+   * Retrieves published week menu for a given date.
+   * Source of truth priority:
+   *   1. Firestore date-specific week override: menuWeeks/week-{monday}
+   *   2. Firestore published recurring template: appConfig/recurringMenu
+   *   3. Offline fallback ONLY on network error: IndexedDB last genuinely published menu / recurring template
+   *   4. Otherwise returns null (UI displays "No menu published yet.") — NEVER hardcoded mock data.
    */
-  async getWeekMenu(targetDateStr: string): Promise<WeekMenu> {
+  async getWeekMenu(targetDateStr: string): Promise<WeekMenu | null> {
     const { monday } = getWeekBoundaries(targetDateStr);
     const weekId = `week-${monday}`;
+    const timings = mealTimingService.getCurrentTimings();
 
-    // 1. If Firebase is active and connected, query Firestore first for latest live data
+    // 1. Live Firestore lookup
     if (db && isFirebaseConfigured()) {
       try {
-        const docRef = doc(db, 'menuWeeks', weekId);
-        const snapshot = await getDoc(docRef);
-        if (snapshot.exists()) {
-          const remoteMenu = snapshot.data() as WeekMenu;
+        const weekSnap = await getDoc(doc(db, 'menuWeeks', weekId));
+        if (weekSnap.exists()) {
+          const remoteMenu = weekSnap.data() as WeekMenu;
           if (remoteMenu.isPublished) {
-            const normalized = normalizeWeekMenuTimings(remoteMenu);
+            const normalized = normalizeWeekMenuTimings(remoteMenu, timings);
             await idbStorage.saveWeekMenu(normalized);
             return normalized;
           }
         }
+
+        // No date-specific override; check published recurring weekly menu template
+        const recSnap = await getDoc(doc(db, 'appConfig', 'recurringMenu'));
+        if (recSnap.exists()) {
+          const template = recSnap.data() as RecurringMenuTemplate;
+          if (template.isPublished && template.days) {
+            await idbStorage.saveRecurringTemplate(template);
+            const materialized = materializeWeekFromRecurringTemplate(template, monday, timings);
+            await idbStorage.saveWeekMenu(materialized);
+            return materialized;
+          }
+        }
+
+        // Firestore responded cleanly and nothing is published yet
+        return null;
       } catch (err) {
-        console.warn('[menuService] Firestore fetch error, falling back to cache:', err);
+        console.warn('[menuService] Firestore fetch failed, checking offline cache:', err);
       }
     }
 
-    // 2. Try local IndexedDB
+    // 2. Offline fallback: genuinely published cached week or cached recurring template
     const cached = await idbStorage.getWeekMenu(weekId);
     if (cached && cached.isPublished) {
-      const normalized = normalizeWeekMenuTimings(cached);
-      return normalized;
+      return normalizeWeekMenuTimings(cached, timings);
     }
 
-    // 3. Fallback: Generate the structured Chitkara menu for this week & cache it
-    const initial = normalizeWeekMenuTimings(buildWeekMenuForDate(monday));
-    await idbStorage.saveWeekMenu(initial);
-    return initial;
+    const cachedTemplate = await idbStorage.getRecurringTemplate();
+    if (cachedTemplate && cachedTemplate.isPublished && cachedTemplate.days) {
+      return materializeWeekFromRecurringTemplate(cachedTemplate, monday, timings);
+    }
+
+    return null;
   },
 
   /**
    * Real-time subscription to a week's published menu.
-   * Updates connected clients automatically whenever an admin publishes changes.
+   * Watches both date-specific overrides (menuWeeks/{weekId}) and the recurring template (appConfig/recurringMenu).
    */
-  subscribeToWeekMenu(targetDateStr: string, callback: (menu: WeekMenu) => void): Unsubscribe {
+  subscribeToWeekMenu(
+    targetDateStr: string,
+    callback: (menu: WeekMenu | null) => void
+  ): Unsubscribe {
     const { monday } = getWeekBoundaries(targetDateStr);
     const weekId = `week-${monday}`;
 
-    // Register local in-memory listener
     if (!localListeners.has(weekId)) {
       localListeners.set(weekId, new Set());
     }
     localListeners.get(weekId)!.add(callback);
 
-    let firestoreUnsub: Unsubscribe | null = null;
+    let weekDocData: WeekMenu | null = null;
+    let recurringData: RecurringMenuTemplate | null = null;
+    let weekResolved = false;
+    let recurringResolved = false;
+
+    const emitBest = () => {
+      const timings = mealTimingService.getCurrentTimings();
+      if (weekDocData && weekDocData.isPublished) {
+        const normalized = normalizeWeekMenuTimings(weekDocData, timings);
+        idbStorage.saveWeekMenu(normalized);
+        callback(normalized);
+        return;
+      }
+      if (recurringData && recurringData.isPublished && recurringData.days) {
+        idbStorage.saveRecurringTemplate(recurringData);
+        const materialized = materializeWeekFromRecurringTemplate(recurringData, monday, timings);
+        idbStorage.saveWeekMenu(materialized);
+        callback(materialized);
+        return;
+      }
+      if (weekResolved && recurringResolved) {
+        callback(null);
+      }
+    };
+
+    let unsubWeek: Unsubscribe | null = null;
+    let unsubRec: Unsubscribe | null = null;
 
     if (db && isFirebaseConfigured()) {
       try {
-        const docRef = doc(db, 'menuWeeks', weekId);
-        firestoreUnsub = onSnapshot(docRef, (snap) => {
-          if (snap.exists()) {
-            const data = snap.data() as WeekMenu;
-            if (data.isPublished) {
-              const normalized = normalizeWeekMenuTimings(data);
-              idbStorage.saveWeekMenu(normalized);
-              callback(normalized);
+        unsubWeek = onSnapshot(
+          doc(db, 'menuWeeks', weekId),
+          (snap) => {
+            weekResolved = true;
+            if (snap.exists()) {
+              const data = snap.data() as WeekMenu;
+              weekDocData = data.isPublished ? data : null;
+            } else {
+              weekDocData = null;
             }
+            emitBest();
+          },
+          (err) => {
+            console.warn('[menuService] week onSnapshot error:', err);
           }
-        }, (err) => {
-          console.warn('[menuService] onSnapshot listener error:', err);
-        });
+        );
+
+        unsubRec = onSnapshot(
+          doc(db, 'appConfig', 'recurringMenu'),
+          (snap) => {
+            recurringResolved = true;
+            if (snap.exists()) {
+              const tpl = snap.data() as RecurringMenuTemplate;
+              recurringData = tpl.isPublished ? tpl : null;
+            } else {
+              recurringData = null;
+            }
+            emitBest();
+          },
+          (err) => {
+            console.warn('[menuService] recurringMenu onSnapshot error:', err);
+          }
+        );
       } catch (err) {
-        console.warn('[menuService] Failed to attach Firestore listener:', err);
+        console.warn('[menuService] Failed to attach Firestore listeners:', err);
       }
     }
 
-    // Cleanup function
     return () => {
       localListeners.get(weekId)?.delete(callback);
-      if (firestoreUnsub) firestoreUnsub();
+      if (unsubWeek) unsubWeek();
+      if (unsubRec) unsubRec();
     };
   },
 
   /**
-   * Publishes an approved week menu.
-   * Atomically records version snapshot, admin email, and updates student cache.
+   * Publishes an approved date-specific week menu override.
+   * Records version snapshot and audit log. Throws on Firestore failure.
    */
   async publishWeekMenu(
     weekMenu: WeekMenu,
     adminEmail: string,
     changeSummary: string = 'Regular menu update'
   ): Promise<WeekMenu> {
-    const newVersion = (weekMenu.version || 1) + 1;
+    const newVersion = (weekMenu.version || 0) + 1;
     const nowIso = new Date().toISOString();
 
     const publishedMenu: WeekMenu = normalizeWeekMenuTimings({
       ...weekMenu,
       version: newVersion,
       isPublished: true,
+      isRecurringTemplate: false,
+      source: weekMenu.source || OFFICIAL_MENU_SOURCE,
+      guidelines: weekMenu.guidelines || OFFICIAL_MESS_GUIDELINES,
       publishedAt: nowIso,
       publishedBy: adminEmail,
     });
 
-    // 1. Update IndexedDB immediately
-    await idbStorage.saveWeekMenu(publishedMenu);
-    notifyLocalListeners(publishedMenu.id, publishedMenu);
-
-    // 2. Persist to Firestore if available
     if (db && isFirebaseConfigured()) {
-      try {
-        const weekRef = doc(db, 'menuWeeks', publishedMenu.id);
-        await setDoc(weekRef, publishedMenu);
+      const weekRef = doc(db, 'menuWeeks', publishedMenu.id);
+      await setDoc(weekRef, publishedMenu);
 
-        // Store snapshot in versions collection
-        const versionRef = doc(db, 'menuVersions', `${publishedMenu.id}-v${newVersion}`);
-        const versionRecord: MenuVersion = {
-          id: `${publishedMenu.id}-v${newVersion}`,
-          weekId: publishedMenu.id,
-          version: newVersion,
-          publishedAt: nowIso,
-          publishedBy: adminEmail,
-          data: publishedMenu,
-          changeSummary,
-        };
-        await setDoc(versionRef, versionRecord);
+      const versionRef = doc(db, 'menuVersions', `${publishedMenu.id}-v${newVersion}`);
+      const versionRecord: MenuVersion = {
+        id: `${publishedMenu.id}-v${newVersion}`,
+        weekId: publishedMenu.id,
+        version: newVersion,
+        publishedAt: nowIso,
+        publishedBy: adminEmail,
+        data: publishedMenu,
+        changeSummary,
+      };
+      await setDoc(versionRef, versionRecord);
 
-        // Record audit log
-        await addDoc(collection(db, 'auditLogs'), {
-          action: 'publish_menu',
-          performedBy: adminEmail,
-          timestamp: nowIso,
-          details: `Published version ${newVersion} for ${publishedMenu.label}. Changes: ${changeSummary}`,
-          targetId: publishedMenu.id,
-        });
-      } catch (err) {
-        console.warn('[menuService] Error publishing to Firestore:', err);
-      }
+      await addDoc(collection(db, 'auditLogs'), {
+        action: 'publish_menu',
+        performedBy: adminEmail,
+        timestamp: nowIso,
+        details: `Published version ${newVersion} for ${publishedMenu.label}. Changes: ${changeSummary}`,
+        targetId: publishedMenu.id,
+      });
     }
 
+    await idbStorage.saveWeekMenu(publishedMenu);
+    notifyLocalListeners(publishedMenu.id, publishedMenu);
     return publishedMenu;
+  },
+
+  /**
+   * Publishes a WeekMenu's 7-day schedule as the global recurring menu template
+   * stored at appConfig/recurringMenu (used for all weeks without a date-specific override).
+   */
+  async publishAsRecurringTemplate(
+    weekMenu: WeekMenu,
+    adminEmail: string,
+    changeSummary: string = 'Updated recurring weekly mess menu'
+  ): Promise<WeekMenu> {
+    const nowIso = new Date().toISOString();
+    let nextVersion = 1;
+
+    if (db && isFirebaseConfigured()) {
+      const existingSnap = await getDoc(doc(db, 'appConfig', 'recurringMenu'));
+      if (existingSnap.exists()) {
+        nextVersion = ((existingSnap.data() as RecurringMenuTemplate).version || 0) + 1;
+      }
+
+      const template: RecurringMenuTemplate = {
+        id: 'recurringMenu',
+        version: nextVersion,
+        isPublished: true,
+        source: weekMenu.source || OFFICIAL_MENU_SOURCE,
+        publishedAt: nowIso,
+        publishedBy: adminEmail,
+        guidelines: weekMenu.guidelines || OFFICIAL_MESS_GUIDELINES,
+        days: extractRecurringDaysFromWeekMenu(weekMenu),
+      };
+
+      await setDoc(doc(db, 'appConfig', 'recurringMenu'), template);
+
+      const materialized = materializeWeekFromRecurringTemplate(
+        template,
+        weekMenu.startDate,
+        mealTimingService.getCurrentTimings()
+      );
+
+      await setDoc(doc(db, 'menuVersions', `recurringMenu-v${nextVersion}`), {
+        id: `recurringMenu-v${nextVersion}`,
+        weekId: 'recurringMenu',
+        version: nextVersion,
+        publishedAt: nowIso,
+        publishedBy: adminEmail,
+        data: materialized,
+        changeSummary,
+      });
+
+      await addDoc(collection(db, 'auditLogs'), {
+        action: 'publish_recurring_menu',
+        performedBy: adminEmail,
+        timestamp: nowIso,
+        details: `Published recurring menu template v${nextVersion}. Changes: ${changeSummary}`,
+        targetId: 'appConfig/recurringMenu',
+      });
+
+      await idbStorage.saveRecurringTemplate(template);
+      await idbStorage.saveWeekMenu(materialized);
+      notifyLocalListeners(materialized.id, materialized);
+      return materialized;
+    }
+
+    throw new Error('Firebase is not configured; cannot publish recurring menu template.');
   },
 
   /**
@@ -181,15 +313,10 @@ export const menuService = {
     };
 
     if (db && isFirebaseConfigured()) {
-      try {
-        const draftRef = doc(db, 'menuDrafts', draft.id);
-        await setDoc(draftRef, draftWithTs);
-      } catch (err) {
-        console.warn('[menuService] Error saving draft to Firestore:', err);
-      }
+      const draftRef = doc(db, 'menuDrafts', draft.id);
+      await setDoc(draftRef, draftWithTs);
     }
 
-    // LocalStorage fallback for drafts
     try {
       const existingDrafts: MenuDraft[] = JSON.parse(localStorage.getItem('messsync_drafts') || '[]');
       const filtered = existingDrafts.filter((d) => d.id !== draft.id);
@@ -199,15 +326,12 @@ export const menuService = {
   },
 
   /**
-   * Fetches all saved drafts
+   * Fetches all saved drafts (admin only per Firestore security rules)
    */
   async getDrafts(): Promise<MenuDraft[]> {
     if (db && isFirebaseConfigured()) {
-      try {
-        const snap = await getDocs(collection(db, 'menuDrafts'));
-        const remote = snap.docs.map((d) => d.data() as MenuDraft);
-        if (remote.length > 0) return remote;
-      } catch {}
+      const snap = await getDocs(collection(db, 'menuDrafts'));
+      return snap.docs.map((d) => d.data() as MenuDraft);
     }
 
     try {
@@ -218,13 +342,11 @@ export const menuService = {
   },
 
   /**
-   * Deletes a draft
+   * Deletes a draft from Firestore and local cache
    */
   async deleteDraft(draftId: string): Promise<void> {
     if (db && isFirebaseConfigured()) {
-      try {
-        // firestore delete
-      } catch {}
+      await deleteDoc(doc(db, 'menuDrafts', draftId));
     }
     try {
       const existingDrafts: MenuDraft[] = JSON.parse(localStorage.getItem('messsync_drafts') || '[]');
@@ -234,7 +356,7 @@ export const menuService = {
   },
 
   /**
-   * Fetches published version history for a week
+   * Fetches published version history for a week (and recurringMenu template history)
    */
   async getVersionHistory(weekId: string): Promise<MenuVersion[]> {
     if (db && isFirebaseConfigured()) {
@@ -245,23 +367,22 @@ export const menuService = {
           orderBy('version', 'desc')
         );
         const snap = await getDocs(q);
-        return snap.docs.map((d) => d.data() as MenuVersion);
+        const list = snap.docs.map((d) => d.data() as MenuVersion);
+        if (list.length > 0) return list;
+
+        // If no week-specific versions exist, show recurring template versions
+        const rq = query(
+          collection(db, 'menuVersions'),
+          where('weekId', '==', 'recurringMenu'),
+          orderBy('version', 'desc')
+        );
+        const rSnap = await getDocs(rq);
+        return rSnap.docs.map((d) => d.data() as MenuVersion);
       } catch (err) {
         console.warn('[menuService] Error fetching version history from Firestore:', err);
       }
     }
 
-    // Fallback: return mock initial version
-    return [
-      {
-        id: `${weekId}-v1`,
-        weekId,
-        version: 1,
-        publishedAt: new Date().toISOString(),
-        publishedBy: 'admin@chitkara.edu.in',
-        data: buildWeekMenuForDate(weekId.replace('week-', '')),
-        changeSummary: 'Initial verified Chitkara mess schedule transcription',
-      },
-    ];
+    return [];
   },
 };

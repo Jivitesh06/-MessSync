@@ -1,14 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { WeekMenu, MenuDraft, MenuVersion } from '@/types/menu';
+import { RatingAggregate } from '@/types/rating';
 import { authService } from '@/services/authService';
 import { menuService } from '@/services/menuService';
 import { UserProfile } from '@/types/user';
 import { OcrExtractionResult } from '@/services/ocrService';
+import { getWeekBoundaries } from '@/utils/dateUtils';
+import { OFFICIAL_MESS_GUIDELINES, OFFICIAL_MENU_SOURCE, DAY_NAMES } from '@/data/chitkaraInitialMenu';
 import {
   ShieldCheck,
   Lock,
   Mail,
-  ArrowLeft,
   LayoutDashboard,
   Upload,
   Edit3,
@@ -16,8 +18,8 @@ import {
   History,
   LogOut,
   Sparkles,
-  ExternalLink,
   AlertCircle,
+  CheckCircle2,
   Eye,
   Clock,
 } from 'lucide-react';
@@ -32,7 +34,9 @@ import { RatingModerationView } from '@/components/admin/RatingModerationView';
 import { VersionHistoryView } from '@/components/admin/VersionHistoryView';
 
 interface AdminPageProps {
-  currentWeekMenu: WeekMenu;
+  currentWeekMenu: WeekMenu | null;
+  targetDate: string;
+  liveAggregates: Record<string, RatingAggregate>;
   onMenuUpdated: (updated: WeekMenu) => void;
   onExitToStudent: () => void;
 }
@@ -47,24 +51,50 @@ export type AdminTab =
   | 'ratings'
   | 'history';
 
+function createEmptyWeekShell(targetDate: string): WeekMenu {
+  const b = getWeekBoundaries(targetDate);
+  const days: WeekMenu['days'] = {};
+  const start = new Date(b.monday + 'T12:00:00Z');
+  DAY_NAMES.forEach((dayName, idx) => {
+    const d = new Date(start);
+    d.setUTCDate(start.getUTCDate() + idx);
+    const dateStr = d.toISOString().split('T')[0];
+    days[dateStr] = [];
+  });
+  return {
+    id: `week-${b.monday}`,
+    startDate: b.monday,
+    endDate: b.sunday,
+    label: b.label,
+    isPublished: false,
+    source: OFFICIAL_MENU_SOURCE,
+    guidelines: OFFICIAL_MESS_GUIDELINES,
+    version: 0,
+    days,
+  };
+}
+
 export const AdminPage: React.FC<AdminPageProps> = ({
   currentWeekMenu,
+  targetDate,
+  liveAggregates,
   onMenuUpdated,
   onExitToStudent,
 }) => {
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(authService.getCurrentUser());
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
 
-  // Login form state (empty defaults for security)
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
   const [loginError, setLoginError] = useState<string | null>(null);
+  const [resetMessage, setResetMessage] = useState<string | null>(null);
   const [isLoggingIn, setIsLoggingIn] = useState<boolean>(false);
 
-  // Active OCR workflow state
   const [uploadedPhotoUrl, setUploadedPhotoUrl] = useState<string | null>(null);
   const [ocrResult, setOcrResult] = useState<OcrExtractionResult | null>(null);
   const [reviewedCandidateMenu, setReviewedCandidateMenu] = useState<WeekMenu | null>(null);
+
+  const effectiveWeekMenu = currentWeekMenu || createEmptyWeekShell(targetDate);
 
   useEffect(() => {
     return authService.subscribe((user) => setCurrentUser(user));
@@ -74,6 +104,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     e.preventDefault();
     setIsLoggingIn(true);
     setLoginError(null);
+    setResetMessage(null);
 
     try {
       await authService.loginAdmin(email, password);
@@ -84,16 +115,28 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     }
   };
 
+  const handlePasswordReset = async () => {
+    setLoginError(null);
+    setResetMessage(null);
+    try {
+      await authService.sendPasswordReset(email);
+      setResetMessage(
+        'If an account exists for that email, a Firebase password reset link has been sent.'
+      );
+    } catch (err: any) {
+      setLoginError(err.message || 'Could not send password reset email.');
+    }
+  };
+
   const handleLogout = async () => {
     await authService.logout();
     setActiveTab('overview');
   };
 
-  // OCR Step 2 -> Step 3
   const handleOcrExtractionDone = (
     result: OcrExtractionResult,
     photoUrl: string,
-    targetMonday: string
+    _targetMonday: string
   ) => {
     setOcrResult(result);
     setUploadedPhotoUrl(photoUrl);
@@ -101,23 +144,35 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     setActiveTab('ocr_review');
   };
 
-  // OCR Step 3 -> Step 4
   const handleProceedToDiff = (reviewedMenu: WeekMenu) => {
     setReviewedCandidateMenu(reviewedMenu);
     setActiveTab('menu_diff');
   };
 
-  // Step 4: Publish
   const handleFinalPublish = async (finalMenu: WeekMenu, changeSummary: string) => {
-    const adminEmail = currentUser?.email || 'admin@chitkara.edu.in';
-    const published = await menuService.publishWeekMenu(finalMenu, adminEmail, changeSummary);
+    if (!currentUser?.email) throw new Error('Administrator session required.');
+    const published = await menuService.publishWeekMenu(
+      finalMenu,
+      currentUser.email,
+      changeSummary
+    );
     onMenuUpdated(published);
     setActiveTab('overview');
   };
 
-  // Save Draft
+  const handlePublishRecurring = async (menu: WeekMenu, changeSummary: string) => {
+    if (!currentUser?.email) throw new Error('Administrator session required.');
+    const published = await menuService.publishAsRecurringTemplate(
+      menu,
+      currentUser.email,
+      changeSummary
+    );
+    onMenuUpdated(published);
+    setActiveTab('overview');
+  };
+
   const handleSaveDraft = async (draftMenu: WeekMenu) => {
-    const adminEmail = currentUser?.email || 'admin@chitkara.edu.in';
+    if (!currentUser?.email) throw new Error('Administrator session required.');
     const draft: MenuDraft = {
       id: `draft-${Date.now()}`,
       weekId: draftMenu.id,
@@ -128,24 +183,24 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       sourcePhotoUrl: uploadedPhotoUrl || undefined,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
-      createdBy: adminEmail,
-      hasUncertainDishes: false,
+      createdBy: currentUser.email,
+      hasUncertainDishes: Object.values(draftMenu.days)
+        .flat()
+        .some((m) => m.dishes.some((d) => d.needsReview)),
     };
     await menuService.saveDraft(draft);
   };
 
-  // Restore past version
   const handleRestoreVersion = async (versionRecord: MenuVersion) => {
-    const adminEmail = currentUser?.email || 'admin@chitkara.edu.in';
+    if (!currentUser?.email) throw new Error('Administrator session required.');
     const restored = await menuService.publishWeekMenu(
       versionRecord.data,
-      adminEmail,
+      currentUser.email,
       `Rollback to v${versionRecord.version}`
     );
     onMenuUpdated(restored);
   };
 
-  // Resume editing a saved draft
   const handleResumeDraft = (draft: MenuDraft) => {
     const restoredWeek: WeekMenu = {
       id: draft.weekId,
@@ -153,7 +208,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       endDate: draft.endDate,
       label: draft.label,
       isPublished: false,
-      version: currentWeekMenu.version,
+      version: effectiveWeekMenu.version,
       days: draft.days,
     };
     setReviewedCandidateMenu(restoredWeek);
@@ -165,7 +220,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     }
   };
 
-  // 1. If not authenticated as Admin, show login screen
+  // 1. If not authenticated as Admin, show protected login screen
   if (!currentUser || currentUser.role !== 'admin') {
     return (
       <div className="min-h-[80vh] flex items-center justify-center p-4">
@@ -178,7 +233,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               MessSync Administrator
             </h2>
             <p className="text-xs text-slate-500">
-              Chitkara University Hostel Dining Committee & Warden Portal
+              Chitkara University Hostel Dining Committee &amp; Warden Portal
             </p>
           </div>
 
@@ -186,6 +241,13 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
               <span>{loginError}</span>
+            </div>
+          )}
+
+          {resetMessage && (
+            <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+              <span>{resetMessage}</span>
             </div>
           )}
 
@@ -201,16 +263,25 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin@chitkara.edu.in"
+                  placeholder="Enter authorized admin email"
                   className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-800 focus:outline-hidden focus:border-chitkara focus:ring-1 focus:ring-chitkara"
                 />
               </div>
             </div>
 
             <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-600 block mb-1">
-                Password:
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                  Password:
+                </label>
+                <button
+                  type="button"
+                  onClick={handlePasswordReset}
+                  className="text-[11px] font-semibold text-chitkara hover:underline"
+                >
+                  Forgot password?
+                </button>
+              </div>
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                 <input
@@ -227,35 +298,17 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             <button
               type="submit"
               disabled={isLoggingIn}
-              className="w-full py-3 rounded-xl bg-chitkara hover:bg-chitkara-dark text-white font-bold text-sm shadow-xs transition-colors active-press"
+              className="w-full py-3 rounded-xl bg-chitkara hover:bg-chitkara-dark text-white font-bold text-sm shadow-xs transition-colors active-press disabled:opacity-60"
             >
               {isLoggingIn ? 'Verifying Credentials...' : 'Sign In as Administrator'}
             </button>
           </form>
 
-          {/* Demo Helper Button (Development mode only) */}
-          {!import.meta.env.PROD && (
-            <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200 text-center space-y-1">
-              <p className="text-[11px] font-bold text-amber-800">
-                Local Dev Evaluation Credentials:
-              </p>
-              <p className="text-xs font-mono font-semibold text-amber-900">
-                admin@chitkara.edu.in / admin123
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setEmail('admin@chitkara.edu.in');
-                  setPassword('admin123');
-                }}
-                className="text-[11px] font-bold text-chitkara underline hover:text-chitkara-dark"
-              >
-                Auto-fill for Dev Testing
-              </button>
-            </div>
-          )}
+          <p className="text-[11px] text-center text-slate-400">
+            Access is restricted to accounts explicitly assigned the admin role via Firebase Authentication custom claims or Firestore <code>users/{'{uid}'}</code>.
+          </p>
 
-          <div className="text-center pt-2">
+          <div className="text-center pt-1">
             <button
               type="button"
               onClick={onExitToStudent}
@@ -272,7 +325,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   // 2. Authenticated Admin Dashboard
   return (
     <div className="space-y-6 pb-20">
-      {/* Top Admin Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-900 text-white p-4 rounded-2xl shadow-elevated">
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 rounded-xl bg-chitkara flex items-center justify-center font-black text-sm">
@@ -285,9 +337,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 Chitkara
               </span>
             </div>
-            <p className="text-xs text-slate-400">
-              {currentUser.email}
-            </p>
+            <p className="text-xs text-slate-400">{currentUser.email}</p>
           </div>
         </div>
 
@@ -345,17 +395,17 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         })}
       </div>
 
-      {/* Main Tab Views */}
       {activeTab === 'overview' && (
         <AdminDashboard
-          weekMenu={currentWeekMenu}
+          weekMenu={effectiveWeekMenu}
+          liveAggregates={liveAggregates}
           onNavigateTab={(tab) => setActiveTab(tab as AdminTab)}
         />
       )}
 
       {activeTab === 'upload' && (
         <PhotoUploadView
-          currentPublishedWeek={currentWeekMenu}
+          currentPublishedWeek={effectiveWeekMenu}
           onExtractionComplete={handleOcrExtractionDone}
         />
       )}
@@ -381,9 +431,12 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
       {activeTab === 'manual' && (
         <ManualEditorView
-          initialMenu={currentWeekMenu}
+          initialMenu={effectiveWeekMenu}
           onPublish={async (updated, summary) => {
             await handleFinalPublish(updated, summary);
+          }}
+          onPublishRecurring={async (updated, summary) => {
+            await handlePublishRecurring(updated, summary);
           }}
           onSaveDraft={handleSaveDraft}
         />
@@ -391,18 +444,21 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
       {activeTab === 'timings' && (
         <MealTimingsConfigView
-          currentWeekMenu={currentWeekMenu}
+          currentWeekMenu={currentWeekMenu || undefined}
           onMenuUpdated={onMenuUpdated}
         />
       )}
 
       {activeTab === 'ratings' && (
-        <RatingModerationView weekMenu={currentWeekMenu} />
+        <RatingModerationView
+          weekMenu={effectiveWeekMenu}
+          liveAggregates={liveAggregates}
+        />
       )}
 
       {activeTab === 'history' && (
         <VersionHistoryView
-          currentWeek={currentWeekMenu}
+          currentWeek={effectiveWeekMenu}
           onRestoreVersion={handleRestoreVersion}
           onResumeDraft={handleResumeDraft}
         />
