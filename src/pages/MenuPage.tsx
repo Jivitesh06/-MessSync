@@ -137,91 +137,154 @@ export const MenuPage: React.FC<MenuPageProps> = ({
         </div>
       )}
 
-      {/* View Mode 2: Weekly Overview Table */}
+      {/* View Mode 2: Weekly Overview (Stacked mobile cards on phones, table on desktop) */}
       {viewMode === 'overview' && (
-        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-subtle overflow-hidden">
-          <div className="p-4 border-b border-slate-100 bg-slate-50/60">
-            <h3 className="text-sm font-bold text-slate-900">
-              Weekly Timetable Overview ({weekMenu.label})
-            </h3>
-            <p className="text-xs text-slate-500">
-              Scroll horizontally to see all days and meal categories. &ldquo;/&rdquo; indicates alternate-week items.
-            </p>
+        <div className="space-y-3">
+          {/* Mobile Stacked Day Cards (zero horizontal scrolling!) */}
+          <div className="sm:hidden space-y-2.5">
+            {availableDates.map((dateStr) => {
+              const meals = weekMenu.days[dateStr] || [];
+              const isCurrentDay = dateStr === todayStr;
+              const d = new Date(dateStr + 'T12:00:00Z');
+              const dayLabel = d.toLocaleDateString('en-US', {
+                weekday: 'long',
+                month: 'short',
+                day: 'numeric',
+              });
+
+              return (
+                <div
+                  key={dateStr}
+                  className={`rounded-2xl border overflow-hidden shadow-2xs ${
+                    isCurrentDay
+                      ? 'bg-red-50/30 border-chitkara/40'
+                      : 'bg-white border-slate-200/90'
+                  }`}
+                >
+                  <div className="px-3.5 py-2 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+                    <span className="text-xs font-extrabold text-slate-900">
+                      {dayLabel}
+                    </span>
+                    {isCurrentDay && (
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-chitkara bg-red-50 border border-red-200 px-1.5 py-0.5 rounded-full">
+                        Today
+                      </span>
+                    )}
+                  </div>
+                  <div className="divide-y divide-slate-100">
+                    {(['breakfast', 'lunch', 'snacks', 'dinner'] as const).map((slot) => {
+                      const m = meals.find((x) => x.slotId === slot);
+                      if (!m) return null;
+                      return (
+                        <div key={slot} className="p-2.5 space-y-1.5">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-bold text-slate-700">
+                              {m.name}
+                            </span>
+                            <span className="text-[10px] text-slate-400">
+                              {formatTime12h(m.startTime)} – {formatTime12h(m.endTime)}
+                            </span>
+                          </div>
+                          <MealDishesGrid
+                            dishes={m.dishes}
+                            isToday={isCurrentDay}
+                            compact
+                            showReviewBadge={false}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold uppercase tracking-wider">
-                  <th className="p-3 sticky left-0 bg-slate-50 z-10 border-r border-slate-200 min-w-[100px]">
-                    Day
-                  </th>
-                  <th className="p-3 border-r border-slate-200 min-w-[180px]">
-                    Breakfast ({formatTime12h(timings.breakfast.startTime)}–{formatTime12h(timings.breakfast.endTime)})
-                  </th>
-                  <th className="p-3 border-r border-slate-200 min-w-[200px]">
-                    Lunch ({formatTime12h(timings.lunch.startTime)}–{formatTime12h(timings.lunch.endTime)})
-                  </th>
-                  <th className="p-3 border-r border-slate-200 min-w-[180px]">
-                    Snacks ({formatTime12h(timings.snacks.startTime)}–{formatTime12h(timings.snacks.endTime)})
-                  </th>
-                  <th className="p-3 min-w-[200px]">
-                    Dinner ({formatTime12h(timings.dinner.startTime)}–{formatTime12h(timings.dinner.endTime)})
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {availableDates.map((dateStr) => {
-                  const meals = weekMenu.days[dateStr] || [];
-                  const isCurrentDay = dateStr === todayStr;
+          {/* Desktop / Tablet Timetable Table */}
+          <div className="hidden sm:block bg-white rounded-2xl border border-slate-200/90 shadow-subtle overflow-hidden">
+            <div className="p-4 border-b border-slate-100 bg-slate-50/60">
+              <h3 className="text-sm font-bold text-slate-900">
+                Weekly Timetable Overview ({weekMenu.label})
+              </h3>
+              <p className="text-xs text-slate-500">
+                All days and meal categories. &ldquo;OR&rdquo; indicates alternate-week items.
+              </p>
+            </div>
 
-                  const renderMealCell = (slot: string) => {
-                    const m = meals.find((x) => x.slotId === slot);
-                    if (!m) return '—';
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold uppercase tracking-wider">
+                    <th className="p-3 sticky left-0 bg-slate-50 z-10 border-r border-slate-200 min-w-[96px]">
+                      Day
+                    </th>
+                    <th className="p-3 border-r border-slate-200 min-w-[180px]">
+                      Breakfast ({formatTime12h(timings.breakfast.startTime)}–{formatTime12h(timings.breakfast.endTime)})
+                    </th>
+                    <th className="p-3 border-r border-slate-200 min-w-[200px]">
+                      Lunch ({formatTime12h(timings.lunch.startTime)}–{formatTime12h(timings.lunch.endTime)})
+                    </th>
+                    <th className="p-3 border-r border-slate-200 min-w-[180px]">
+                      Snacks ({formatTime12h(timings.snacks.startTime)}–{formatTime12h(timings.snacks.endTime)})
+                    </th>
+                    <th className="p-3 min-w-[200px]">
+                      Dinner ({formatTime12h(timings.dinner.startTime)}–{formatTime12h(timings.dinner.endTime)})
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {availableDates.map((dateStr) => {
+                    const meals = weekMenu.days[dateStr] || [];
+                    const isCurrentDay = dateStr === todayStr;
+
+                    const renderMealCell = (slot: string) => {
+                      const m = meals.find((x) => x.slotId === slot);
+                      if (!m) return '—';
+                      return (
+                        <MealDishesGrid
+                          dishes={m.dishes}
+                          isToday={isCurrentDay}
+                          compact
+                          showReviewBadge={false}
+                        />
+                      );
+                    };
+
+                    const d = new Date(dateStr + 'T12:00:00Z');
+                    const dayName = d.toLocaleDateString('en-US', { weekday: 'short' });
+                    const dayNum = d.getUTCDate();
+
                     return (
-                      <MealDishesGrid
-                        dishes={m.dishes}
-                        isToday={isCurrentDay}
-                        compact
-                        showReviewBadge={false}
-                      />
+                      <tr
+                        key={dateStr}
+                        className={isCurrentDay ? 'bg-red-50/40 font-medium' : 'hover:bg-slate-50/50'}
+                      >
+                        <td className="p-3 sticky left-0 bg-white z-10 border-r border-slate-200 font-bold text-slate-900 whitespace-nowrap align-top">
+                          <div className="flex items-center gap-1.5">
+                            <span>{dayName} {dayNum}</span>
+                            {isCurrentDay && (
+                              <span className="w-2 h-2 rounded-full bg-chitkara" title="Today" />
+                            )}
+                          </div>
+                        </td>
+                        <td className="p-2.5 border-r border-slate-200 align-top">
+                          {renderMealCell('breakfast')}
+                        </td>
+                        <td className="p-2.5 border-r border-slate-200 align-top">
+                          {renderMealCell('lunch')}
+                        </td>
+                        <td className="p-2.5 border-r border-slate-200 align-top">
+                          {renderMealCell('snacks')}
+                        </td>
+                        <td className="p-2.5 align-top">
+                          {renderMealCell('dinner')}
+                        </td>
+                      </tr>
                     );
-                  };
-
-                  const d = new Date(dateStr + 'T12:00:00Z');
-                  const dayName = d.toLocaleDateString('en-US', { weekday: 'short' });
-                  const dayNum = d.getUTCDate();
-
-                  return (
-                    <tr
-                      key={dateStr}
-                      className={isCurrentDay ? 'bg-red-50/40 font-medium' : 'hover:bg-slate-50/50'}
-                    >
-                      <td className="p-3 sticky left-0 bg-white z-10 border-r border-slate-200 font-bold text-slate-900 whitespace-nowrap align-top">
-                        <div className="flex items-center gap-1.5">
-                          <span>{dayName} {dayNum}</span>
-                          {isCurrentDay && (
-                            <span className="w-2 h-2 rounded-full bg-chitkara" title="Today" />
-                          )}
-                        </div>
-                      </td>
-                      <td className="p-2.5 border-r border-slate-200 align-top">
-                        {renderMealCell('breakfast')}
-                      </td>
-                      <td className="p-2.5 border-r border-slate-200 align-top">
-                        {renderMealCell('lunch')}
-                      </td>
-                      <td className="p-2.5 border-r border-slate-200 align-top">
-                        {renderMealCell('snacks')}
-                      </td>
-                      <td className="p-2.5 align-top">
-                        {renderMealCell('dinner')}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
