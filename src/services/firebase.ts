@@ -1,5 +1,5 @@
 import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
-import { getAuth, Auth } from 'firebase/auth';
+import { getAuth, Auth, setPersistence, browserLocalPersistence } from 'firebase/auth';
 import {
   getFirestore,
   initializeFirestore,
@@ -37,7 +37,12 @@ if (isFirebaseConfigured()) {
     app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
     auth = getAuth(app);
 
-    // Initialize Firestore with robust multi-tab offline persistence
+    // Ensure Auth state (including anonymous student UIDs) persists across refreshes and iOS PWA restarts
+    setPersistence(auth, browserLocalPersistence).catch((err) => {
+      console.warn('[MessSync] Auth persistence setup note:', err);
+    });
+
+    // Initialize Firestore with multi-tab offline persistence
     try {
       db = initializeFirestore(app, {
         localCache: persistentLocalCache({

@@ -129,6 +129,28 @@ runCheck('Security 12: Offline menu cache persists published menus only', () => 
   assert.ok(idbSrc.includes('DB_VERSION = 2'));
 });
 
+runCheck('Security 13: Firestore rules guard null resource on rating get and separate list rule', () => {
+  const rulesSrc = fs.readFileSync('firestore.rules', 'utf8');
+  assert.ok(
+    rulesSrc.includes('(isAuthenticated() && resource == null)'),
+    'Must allow authenticated student get check on nonexistent deterministic rating doc to avoid 403'
+  );
+  assert.ok(rulesSrc.includes('allow list: if resource.data.status == \'published\' || isAdmin();'));
+  assert.ok(rulesSrc.includes('isMealEligibleForRating('), 'Must enforce IST server-time rating eligibility');
+  assert.ok(rulesSrc.includes('isValidTagList('), 'Must whitelist supported positive & negative feedback tags');
+  assert.ok(rulesSrc.includes('request.resource.data.comment.size() <= 300'), 'Must cap review length at 300 chars');
+  assert.ok(rulesSrc.includes('request.resource.data.createdAt == resource.data.createdAt'), 'Must preserve createdAt on update');
+  assert.ok(rulesSrc.includes('allow delete: if isAdmin();'), 'Only admins can delete ratings');
+});
+
+runCheck('Security 14: Firebase Auth uses browserLocalPersistence & UI never shows raw Firebase errors', () => {
+  const fbSrc = fs.readFileSync('src/services/firebase.ts', 'utf8');
+  assert.ok(fbSrc.includes('browserLocalPersistence'), 'Must persist anonymous UID across refreshes/restarts');
+  const modalSrc = fs.readFileSync('src/components/student/RatingModal.tsx', 'utf8');
+  assert.ok(modalSrc.includes('getFriendlyRatingError(err)'), 'Must map raw Firebase errors to user-friendly strings');
+  assert.strictEqual(modalSrc.includes('err?.message ||'), false, 'Must not expose raw err.message directly in RatingModal');
+});
+
 console.log(`\n======================================================`);
 console.log(`Security Audit Results: ${passed}/${total} Security Checks Passed!`);
 console.log(`======================================================\n`);

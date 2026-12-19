@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { WeekMenu, MealOccurrence } from '@/types/menu';
-import { RatingRecord, RatingAggregate } from '@/types/rating';
+import { RatingRecord, RatingAggregate, FEEDBACK_TAG_LABELS } from '@/types/rating';
 import { ratingService } from '@/services/ratingService';
 import { Star, EyeOff, Flag, CheckCircle2, MessageSquare, AlertCircle } from 'lucide-react';
-import { formatFriendlyDate } from '@/utils/dateUtils';
+import { formatFriendlyDate, formatRatingDate } from '@/utils/dateUtils';
 import { authService } from '@/services/authService';
 
 interface RatingModerationViewProps {
@@ -208,6 +208,9 @@ export const RatingModerationView: React.FC<RatingModerationViewProps> = ({
                             {rev.status}
                           </span>
                         )}
+                        <span className="text-[10px] text-slate-400 ml-1.5">
+                          {formatRatingDate(rev.createdAt)}
+                        </span>
                       </div>
 
                       <div className="flex items-center gap-1">
@@ -246,9 +249,9 @@ export const RatingModerationView: React.FC<RatingModerationViewProps> = ({
                         {rev.tags.map((t) => (
                           <span
                             key={t}
-                            className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold capitalize"
+                            className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold"
                           >
-                            {t}
+                            {FEEDBACK_TAG_LABELS[t] || t}
                           </span>
                         ))}
                       </div>

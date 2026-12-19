@@ -1,10 +1,15 @@
 import React, { useState } from 'react';
 import { MealOccurrence } from '@/types/menu';
-import { computeMealStatus, formatTime12h } from '@/utils/dateUtils';
+import {
+  computeMealStatus,
+  formatTime12h,
+  formatRatingDate,
+  isMealEligibleToRate,
+} from '@/utils/dateUtils';
 import { MealDishesGrid } from './DishChip';
 import { Star, Clock, MessageSquare, ChevronDown, ChevronUp } from 'lucide-react';
 import { ratingService } from '@/services/ratingService';
-import { RatingAggregate, RatingRecord } from '@/types/rating';
+import { RatingAggregate, RatingRecord, FEEDBACK_TAG_LABELS } from '@/types/rating';
 
 interface MealCardProps {
   meal: MealOccurrence;
@@ -23,6 +28,7 @@ export const MealCard: React.FC<MealCardProps> = ({
   const [loadingReviews, setLoadingReviews] = useState<boolean>(false);
 
   const statusInfo = computeMealStatus(meal);
+  const eligibility = isMealEligibleToRate(meal);
   const ratingAvg = liveAggregate ? liveAggregate.average : 0;
   const ratingCount = liveAggregate ? liveAggregate.count : 0;
 
@@ -64,11 +70,27 @@ export const MealCard: React.FC<MealCardProps> = ({
           {/* Rating Pill / Quick Rate Button */}
           <button
             onClick={() => onRateClick(meal)}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-50 hover:bg-amber-100/80 border border-amber-200/80 text-amber-900 text-xs font-bold active-press transition-colors shrink-0"
-            title="Click to rate this meal"
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-xl border text-xs font-bold active-press transition-colors shrink-0 ${
+              eligibility.eligible
+                ? 'bg-amber-50 hover:bg-amber-100/80 border-amber-200/80 text-amber-900'
+                : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-500'
+            }`}
+            title={
+              eligibility.eligible
+                ? 'Click to rate this meal'
+                : 'Rating opens when the meal starts.'
+            }
           >
-            <Star className={`w-3 h-3 ${ratingCount > 0 ? 'fill-amber-400 text-amber-400' : 'text-amber-400/70'}`} />
-            <span>{ratingCount > 0 ? ratingAvg.toFixed(1) : 'Rate'}</span>
+            {eligibility.eligible ? (
+              <Star
+                className={`w-3 h-3 ${
+                  ratingCount > 0 ? 'fill-amber-400 text-amber-400' : 'text-amber-400/70'
+                }`}
+              />
+            ) : (
+              <Clock className="w-3 h-3 text-slate-400" />
+            )}
+            <span>{ratingCount > 0 ? ratingAvg.toFixed(1) : eligibility.eligible ? 'Rate' : 'Soon'}</span>
             {ratingCount > 0 && (
               <span className="text-[10px] text-amber-700 font-medium">
                 ({ratingCount})
@@ -93,12 +115,18 @@ export const MealCard: React.FC<MealCardProps> = ({
             {showReviews ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           </button>
 
-          <button
-            onClick={() => onRateClick(meal)}
-            className="font-semibold text-chitkara hover:text-chitkara-dark py-0.5 px-2 rounded-md hover:bg-red-50 transition-colors"
-          >
-            Rate Meal
-          </button>
+          {eligibility.eligible ? (
+            <button
+              onClick={() => onRateClick(meal)}
+              className="font-semibold text-chitkara hover:text-chitkara-dark py-0.5 px-2 rounded-md hover:bg-red-50 transition-colors"
+            >
+              Rate Meal
+            </button>
+          ) : (
+            <span className="text-[11px] font-medium text-slate-400">
+              Rating opens when the meal starts.
+            </span>
+          )}
         </div>
 
         {/* Expanded Student Feedback & Distribution */}
@@ -106,16 +134,16 @@ export const MealCard: React.FC<MealCardProps> = ({
           <div className="mt-2.5 pt-2.5 border-t border-slate-100 text-xs space-y-2.5 bg-slate-50/70 -mx-3.5 -mb-3.5 sm:-mx-4 sm:-mb-4 p-3.5 sm:p-4">
             {liveAggregate?.tagCounts && Object.values(liveAggregate.tagCounts).some((c) => c > 0) && (
               <div>
-                <p className="font-semibold text-slate-600 mb-1">What students like:</p>
+                <p className="font-semibold text-slate-600 mb-1">Student feedback highlights:</p>
                 <div className="flex flex-wrap gap-1">
                   {Object.entries(liveAggregate.tagCounts).map(([tag, count]) => {
                     if (count <= 0) return null;
                     return (
                       <span
                         key={tag}
-                        className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700 font-medium capitalize text-[11px]"
+                        className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700 font-medium text-[11px]"
                       >
-                        {tag}: <strong>{count}</strong>
+                        {FEEDBACK_TAG_LABELS[tag] || tag}: <strong>{count}</strong>
                       </span>
                     );
                   })}
@@ -140,10 +168,22 @@ export const MealCard: React.FC<MealCardProps> = ({
                           ))}
                         </div>
                         <span className="text-[10px] text-slate-400">
-                          {new Date(r.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                          {formatRatingDate(r.createdAt)}
                         </span>
                       </div>
                       {r.comment && <p className="text-slate-700 leading-relaxed">{r.comment}</p>}
+                      {Array.isArray(r.tags) && r.tags.length > 0 && (
+                        <div className="flex flex-wrap gap-1 mt-1.5">
+                          {r.tags.map((t) => (
+                            <span
+                              key={t}
+                              className="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-medium"
+                            >
+                              {FEEDBACK_TAG_LABELS[t] || t}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>

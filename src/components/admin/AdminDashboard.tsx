@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { WeekMenu } from '@/types/menu';
-import { RatingAggregate } from '@/types/rating';
-import { Upload, Edit3, Star } from 'lucide-react';
+import { RatingAggregate, HistoricalMealStats } from '@/types/rating';
+import { ratingService } from '@/services/ratingService';
+import { Upload, Edit3, Star, History } from 'lucide-react';
 
 interface AdminDashboardProps {
   weekMenu: WeekMenu;
@@ -14,6 +15,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   liveAggregates,
   onNavigateTab,
 }) => {
+  const [historicalStats, setHistoricalStats] = useState<
+    Record<'breakfast' | 'lunch' | 'snacks' | 'dinner', HistoricalMealStats> | null
+  >(null);
+
+  useEffect(() => {
+    ratingService.getHistoricalMealCategoryStats().then(setHistoricalStats);
+  }, []);
+
   const allMeals = Object.values(weekMenu.days).flat();
 
   const totalMeals = allMeals.length;
@@ -134,6 +143,38 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Historical Category Averages Strip */}
+      {historicalStats && (
+        <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+              <History className="w-3.5 h-3.5 text-chitkara" />
+              <span>All-Time Weighted Averages by Meal</span>
+            </span>
+            <span className="text-[11px] text-slate-400">Across all dates</span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            {(['breakfast', 'lunch', 'snacks', 'dinner'] as const).map((slotId) => {
+              const s = historicalStats[slotId];
+              return (
+                <div key={slotId} className="rounded-xl bg-slate-50 border border-slate-200/80 p-3">
+                  <span className="text-[11px] font-semibold text-slate-500 block">{s.label}</span>
+                  {s.count > 0 ? (
+                    <div className="flex items-baseline gap-1 mt-0.5">
+                      <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400 self-center" />
+                      <span className="text-lg font-black text-slate-900">{s.average.toFixed(1)}</span>
+                      <span className="text-[10px] text-slate-400">({s.count})</span>
+                    </div>
+                  ) : (
+                    <span className="text-xs text-slate-400 block mt-1">No ratings yet</span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Highest & Lowest Rated Meals Strip */}
       {(highestMeal || lowestMeal) && (

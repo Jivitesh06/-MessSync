@@ -16,6 +16,57 @@ service cloud.firestore {
       );
     }
 
+    // Trusted Asia/Kolkata (UTC+05:30) server time helpers
+    function nowIST() {
+      return request.time + duration.value(5, 'h') + duration.value(30, 'm');
+    }
+
+    function pad2(n) {
+      return n < 10 ? '0' + string(n) : string(n);
+    }
+
+    function todayISTString() {
+      let t = nowIST();
+      return string(t.year()) + '-' + pad2(t.month()) + '-' + pad2(t.day());
+    }
+
+    function currentMinutesIST() {
+      let t = nowIST();
+      return t.hours() * 60 + t.minutes();
+    }
+
+    // Parses "HH:MM" into minutes from midnight
+    function parseHHMM(s) {
+      return int(s.split(':')[0]) * 60 + int(s.split(':')[1]);
+    }
+
+    // Enforces that a rating cannot be submitted for a future meal that hasn't started yet (IST server time)
+    function isMealEligibleForRating(mealDate, slotId) {
+      let today = todayISTString();
+      return mealDate < today || (
+        mealDate == today && (
+          (exists(/databases/$(database)/documents/appConfig/mealTimings) &&
+           slotId in get(/databases/$(database)/documents/appConfig/mealTimings).data &&
+           currentMinutesIST() >= parseHHMM(get(/databases/$(database)/documents/appConfig/mealTimings).data[slotId].startTime)) ||
+          (!exists(/databases/$(database)/documents/appConfig/mealTimings) && (
+            (slotId == 'breakfast' && currentMinutesIST() >= 450) ||
+            (slotId == 'lunch' && currentMinutesIST() >= 720) ||
+            (slotId == 'snacks' && currentMinutesIST() >= 990) ||
+            (slotId == 'dinner' && currentMinutesIST() >= 1170)
+          ))
+        )
+      );
+    }
+
+    function isValidTagList(tags) {
+      return tags is list &&
+        tags.size() <= 11 &&
+        tags.hasOnly([
+          'taste', 'freshness', 'variety', 'quantity', 'temperature',
+          'poor_taste', 'too_oily', 'served_cold', 'less_quantity', 'poor_quality', 'not_fresh'
+        ]);
+    }
+
     // Users Collection: users can read their own profile; only admins can write
     match /users/{userId} {
       allow read: if isAuthenticated() && (request.auth.uid == userId || isAdmin());
@@ -47,27 +98,39 @@ service cloud.firestore {
 
     // Individual Meal Ratings:
     // Students authenticate seamlessly via Firebase Anonymous Auth.
-    // Enforce 1 rating per authenticated identity per meal occurrence using deterministic docId: mealId_uid
+    // Enforce 1 rating per authenticated UID per meal per date using deterministic docId: {date}-{slotId}_{uid}
     match /ratings/{ratingId} {
-      // Public can read published reviews; only admins can view flagged or hidden reviews
-      allow read: if resource.data.status == 'published' || isAdmin();
+      // FIX: Guard against null resource when an authenticated student checks if their deterministic doc exists before rating!
+      allow get: if
+        (resource != null && resource.data.status == 'published') ||
+        (isAuthenticated() && resource == null) ||
+        (isAuthenticated() && resource != null && resource.data.deviceId == request.auth.uid) ||
+        isAdmin();
 
-      // Create rating: requires Firebase Auth (anonymous or admin), deterministic ID, valid integer 1..5
+      // List queries (daily/weekly/historical aggregations & published comments)
+      allow list: if resource.data.status == 'published' || isAdmin();
+
+      // Create rating: authenticated UID, exact deterministic docId, valid integer 1..5, valid tags, eligible meal time
       allow create: if
         isAuthenticated() &&
         request.resource.data.mealId is string &&
         request.resource.data.date is string &&
-        request.resource.data.slotId is string &&
+        request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        request.resource.data.slotId in ['breakfast', 'lunch', 'snacks', 'dinner'] &&
+        request.resource.data.mealId == request.resource.data.date + '-' + request.resource.data.slotId &&
         request.resource.data.deviceId == request.auth.uid &&
+        (!('userId' in request.resource.data) || request.resource.data.userId == request.auth.uid) &&
         ratingId == request.resource.data.mealId + '_' + request.auth.uid &&
         request.resource.data.rating is int &&
         request.resource.data.rating >= 1 &&
         request.resource.data.rating <= 5 &&
         request.resource.data.status == 'published' &&
+        isValidTagList(request.resource.data.tags) &&
         (!('comment' in request.resource.data) ||
-          (request.resource.data.comment is string && request.resource.data.comment.size() <= 300));
+          (request.resource.data.comment is string && request.resource.data.comment.size() <= 300)) &&
+        isMealEligibleForRating(request.resource.data.date, request.resource.data.slotId);
 
-      // Update rating: owner may edit their own rating/tags/comment; admins may moderate status
+      // Update rating: owner may edit ONLY their own rating/tags/comment; immutable ownership/date/slot/createdAt
       allow update: if
         isAdmin() ||
         (
@@ -78,11 +141,13 @@ service cloud.firestore {
           request.resource.data.date == resource.data.date &&
           request.resource.data.slotId == resource.data.slotId &&
           request.resource.data.deviceId == resource.data.deviceId &&
+          (!('userId' in request.resource.data) || request.resource.data.userId == request.auth.uid) &&
           request.resource.data.createdAt == resource.data.createdAt &&
           request.resource.data.rating is int &&
           request.resource.data.rating >= 1 &&
           request.resource.data.rating <= 5 &&
           request.resource.data.status == resource.data.status &&
+          isValidTagList(request.resource.data.tags) &&
           (!('comment' in request.resource.data) ||
             (request.resource.data.comment is string && request.resource.data.comment.size() <= 300))
         );

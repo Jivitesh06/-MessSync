@@ -190,6 +190,42 @@ export function getSmartCurrentMeal(
 }
 
 /**
+ * Returns whether a meal occurrence is eligible to be rated based on Asia/Kolkata time.
+ * Future meals that have not started yet are NOT eligible.
+ */
+export function isMealEligibleToRate(
+  meal: MealOccurrence,
+  targetNow?: Date
+): { eligible: boolean; reason?: string } {
+  const status = computeMealStatus(meal, targetNow);
+  if (status.status === 'serving_now' || status.status === 'served') {
+    return { eligible: true };
+  }
+  return {
+    eligible: false,
+    reason: 'Rating opens when the meal starts.',
+  };
+}
+
+/**
+ * Formats a Firestore Timestamp, Date, or ISO string safely to a short locale date.
+ */
+export function formatRatingDate(value: any): string {
+  try {
+    if (!value) return '';
+    if (typeof value.toDate === 'function') {
+      return value.toDate().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    }
+    if (value instanceof Date) {
+      return value.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    }
+    return new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  } catch {
+    return '';
+  }
+}
+
+/**
  * Given any date, returns the Monday and Sunday ISO dates of that week
  */
 export function getWeekBoundaries(dateStr: string): { monday: string; sunday: string; label: string } {

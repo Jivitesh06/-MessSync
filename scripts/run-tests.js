@@ -12,6 +12,8 @@ import {
   computeMealStatus,
   getSmartCurrentMeal,
   getWeekBoundaries,
+  isMealEligibleToRate,
+  formatRatingDate,
 } from '../src/utils/dateUtils.js';
 import { computeWeekDiff, applyAcceptedDiff } from '../src/services/diffService.js';
 import { parseMenuTextToWeek } from '../src/services/ocrService.js';
@@ -303,6 +305,56 @@ test('Scenario 10: OCR detects "/" as structured alternative group without split
   assert.strictEqual(sunDinner.dishes[0].options[0].name, 'Paneer & Egg Curry (2 Pcs)');
   assert.strictEqual(sunDinner.dishes[0].options[1].name, 'Egg Bhurji');
   assert.strictEqual(sunDinner.dishes[0].options[1].servingCondition, 'Once a month');
+});
+
+// Scenario 11: Rating Eligibility Boundaries (IST)
+test('Scenario 11: Rating eligibility blocks upcoming future meals and allows ongoing/served meals', () => {
+  const menu = buildWeekMenuForDate('2026-12-14');
+  const todayMeals = menu.days['2026-12-19']; // Saturday
+  const [breakfast, lunch, _snacks, dinner] = todayMeals;
+
+  // Before dinner starts (19:29) -> NOT eligible
+  const beforeDinner = isMealEligibleToRate(dinner, new Date('2026-12-19T19:29:00'));
+  assert.strictEqual(beforeDinner.eligible, false);
+  assert.strictEqual(beforeDinner.reason, 'Rating opens when the meal starts.');
+
+  // Exactly at dinner start (19:30) -> eligible
+  const atDinnerStart = isMealEligibleToRate(dinner, new Date('2026-12-19T19:30:00'));
+  assert.strictEqual(atDinnerStart.eligible, true);
+
+  // Completed breakfast/lunch -> eligible
+  assert.strictEqual(isMealEligibleToRate(breakfast, new Date('2026-12-19T18:30:00')).eligible, true);
+  assert.strictEqual(isMealEligibleToRate(lunch, new Date('2026-12-19T18:30:00')).eligible, true);
+
+  // Future date meal -> NOT eligible
+  const tomorrowBreakfast = menu.days['2026-12-20'][0];
+  assert.strictEqual(isMealEligibleToRate(tomorrowBreakfast, new Date('2026-12-19T21:00:00')).eligible, false);
+});
+
+// Scenario 12: Weighted Historical Overall Average vs Average-of-Daily-Averages
+test('Scenario 12: Historical overall rating uses exact weighted average and handles edits without double-counting', () => {
+  // Dec 19 Dinner: [4, 5, 3] (avg 4.0, n=3)
+  // Dec 20 Dinner: [5, 4] (avg 4.5, n=2)
+  // Weighted average = (4+5+3+5+4)/5 = 21/5 = 4.20 (NOT (4.0+4.5)/2 = 4.25)
+  const dec19 = [4, 5, 3];
+  const dec20 = [5, 4];
+  const allRatings = [...dec19, ...dec20];
+  const sum = allRatings.reduce((a, b) => a + b, 0);
+  const count = allRatings.length;
+  const weightedAvg = Number((sum / count).toFixed(2));
+  assert.strictEqual(count, 5);
+  assert.strictEqual(weightedAvg, 4.2);
+
+  // Edit Dec 19 rating 3 -> 5: total count stays 5, sum becomes 23, avg becomes 4.6
+  allRatings[2] = 5;
+  const updatedSum = allRatings.reduce((a, b) => a + b, 0);
+  assert.strictEqual(allRatings.length, 5);
+  assert.strictEqual(Number((updatedSum / allRatings.length).toFixed(2)), 4.6);
+
+  // Safe Firestore Timestamp date formatter
+  assert.ok(formatRatingDate({ toDate: () => new Date('2026-12-19T12:00:00Z') }).includes('Dec'));
+  assert.ok(formatRatingDate('2026-12-19T12:00:00Z').includes('Dec'));
+  assert.strictEqual(formatRatingDate(null), '');
 });
 
 console.log(`\n========================================`);

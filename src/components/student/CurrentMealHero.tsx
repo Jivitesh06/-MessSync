@@ -1,6 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { MealOccurrence } from '@/types/menu';
-import { computeMealStatus, formatTime12h, formatFriendlyDate, getNowInIST } from '@/utils/dateUtils';
+import {
+  computeMealStatus,
+  formatTime12h,
+  formatFriendlyDate,
+  getNowInIST,
+  isMealEligibleToRate,
+} from '@/utils/dateUtils';
 import { resolveDishStructure } from '@/utils/menuItemUtils';
 import { MealDishesGrid } from './DishChip';
 import { Star, Clock, ChevronRight, ArrowRight } from 'lucide-react';
@@ -54,6 +60,7 @@ export const CurrentMealHero: React.FC<CurrentMealHeroProps> = ({
   }
 
   const statusInfo = computeMealStatus(meal, now);
+  const eligibility = isMealEligibleToRate(meal, now);
   const ratingAvg = liveAggregate ? liveAggregate.average : 0;
   const ratingCount = liveAggregate ? liveAggregate.count : 0;
 
@@ -123,13 +130,23 @@ export const CurrentMealHero: React.FC<CurrentMealHeroProps> = ({
 
         {/* Row 4: Slim Action Bar */}
         <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
-          <button
-            onClick={() => onRateClick(meal)}
-            className="flex-1 flex items-center justify-center gap-1.5 bg-chitkara text-white hover:bg-chitkara-dark px-3 py-1.5 rounded-xl font-bold text-xs shadow-2xs transition-colors active-press"
-          >
-            <Star className="w-3.5 h-3.5 fill-white/80" />
-            <span>Rate This Meal</span>
-          </button>
+          {eligibility.eligible ? (
+            <button
+              onClick={() => onRateClick(meal)}
+              className="flex-1 flex items-center justify-center gap-1.5 bg-chitkara text-white hover:bg-chitkara-dark px-3 py-1.5 rounded-xl font-bold text-xs shadow-2xs transition-colors active-press"
+            >
+              <Star className="w-3.5 h-3.5 fill-white/80" />
+              <span>Rate This Meal</span>
+            </button>
+          ) : (
+            <button
+              onClick={() => onRateClick(meal)}
+              className="flex-1 flex items-center justify-center gap-1.5 bg-slate-100 text-slate-600 hover:bg-slate-200/80 border border-slate-200 px-3 py-1.5 rounded-xl font-semibold text-xs transition-colors"
+            >
+              <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <span className="truncate">Rating opens when the meal starts.</span>
+            </button>
+          )}
 
           {onViewDayMenu && (
             <button
