@@ -21,7 +21,7 @@ import {
   inferIsVegetarianFromName,
   resolveDishStructure,
 } from '@/utils/menuItemUtils';
-import { MealDishesGrid } from '@/components/student/DishChip';
+import { FoodGrid } from '@/components/student/FoodGrid';
 
 interface ManualEditorViewProps {
   initialMenu: WeekMenu;
@@ -494,7 +494,7 @@ export const ManualEditorView: React.FC<ManualEditorViewProps> = ({
               <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 Student-Facing Preview ({formatFriendlyDate(selectedDate)})
               </p>
-              <MealDishesGrid
+              <FoodGrid
                 dishes={currentMeal.dishes}
                 isToday={selectedDate === todayStr}
               />

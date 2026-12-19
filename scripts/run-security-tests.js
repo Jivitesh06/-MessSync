@@ -101,8 +101,9 @@ runCheck('Security 9: Spark Tier: ratingAggregates and menuWeeks remain admin-on
 
 runCheck('Security 10: No hardcoded mock rating fallbacks (4.2 / 28 / 24) in student or admin UI', () => {
   const files = [
-    'src/components/student/CurrentMealHero.tsx',
-    'src/components/student/MealCard.tsx',
+    'src/components/student/MealSection.tsx',
+    'src/pages/HomePage.tsx',
+    'src/pages/MenuPage.tsx',
     'src/pages/RatingsPage.tsx',
     'src/components/admin/AdminDashboard.tsx',
     'src/components/admin/RatingModerationView.tsx',

@@ -511,6 +511,27 @@ export const ratingService = {
   },
 
   /**
+   * Fetches recent published reviews across dates using the existing (status, date) composite index.
+   * Lightweight Spark-friendly query (capped at maxCount).
+   */
+  async getRecentPublishedReviews(maxCount: number = 12): Promise<RatingRecord[]> {
+    if (!db || !isFirebaseConfigured()) return [];
+    try {
+      const q = query(
+        collection(db, 'ratings'),
+        where('status', '==', 'published'),
+        orderBy('date', 'desc'),
+        limit(maxCount)
+      );
+      const snap = await getDocs(q);
+      return snap.docs.map((d) => d.data() as RatingRecord);
+    } catch (err) {
+      console.warn('[ratingService] Recent reviews lookup note:', err);
+      return [];
+    }
+  },
+
+  /**
    * Fetches published reviews for a meal (or all statuses when includeModerated is true for admins).
    */
   async getMealReviews(

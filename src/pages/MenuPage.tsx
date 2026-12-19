@@ -2,13 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { WeekMenu, MealOccurrence } from '@/types/menu';
 import { RatingAggregate } from '@/types/rating';
 import { DaySelector } from '@/components/student/DaySelector';
-import { MealCard } from '@/components/student/MealCard';
-import { MealDishesGrid } from '@/components/student/DishChip';
+import { MealSection } from '@/components/student/MealSection';
+import { FoodGrid } from '@/components/student/FoodGrid';
 import { MessGuidelinesCard } from '@/components/student/MessGuidelinesCard';
 import { RatingModal } from '@/components/student/RatingModal';
 import { formatFriendlyDate, formatTime12h, getTodayIST } from '@/utils/dateUtils';
-import { Search } from 'lucide-react';
-import { mealTimingService } from '@/services/mealTimingService';
+import { ChevronDown, ChevronUp, Search } from 'lucide-react';
 
 interface MenuPageProps {
   weekMenu: WeekMenu;
@@ -19,6 +18,10 @@ interface MenuPageProps {
   onJumpToToday?: () => void;
 }
 
+/**
+ * Dedicated Menu page containing complete Day and Week views from one shared Firestore source.
+ * Uses expandable weekday sections for Week view (zero horizontal-scroll tables on mobile).
+ */
 export const MenuPage: React.FC<MenuPageProps> = ({
   weekMenu,
   initialSelectedDate,
@@ -29,35 +32,37 @@ export const MenuPage: React.FC<MenuPageProps> = ({
 }) => {
   const todayStr = getTodayIST();
   const availableDates = Object.keys(weekMenu.days).sort();
-  const [selectedDate, setSelectedDate] = useState<string>(
+
+  const resolveInitialDate = () =>
     initialSelectedDate && availableDates.includes(initialSelectedDate)
       ? initialSelectedDate
       : availableDates.includes(todayStr)
       ? todayStr
-      : availableDates[0] || todayStr
-  );
+      : availableDates[0] || todayStr;
+
+  const [selectedDate, setSelectedDate] = useState<string>(resolveInitialDate);
+  const [viewMode, setViewMode] = useState<'day' | 'week'>('day');
+  const [expandedDay, setExpandedDay] = useState<string>(resolveInitialDate);
   const [selectedMealForRating, setSelectedMealForRating] = useState<MealOccurrence | null>(null);
-  const [viewMode, setViewMode] = useState<'cards' | 'overview'>('cards');
-  const [timings, setTimings] = useState(mealTimingService.getCurrentTimings());
+  const [ratingRefreshKey, setRatingRefreshKey] = useState<number>(0);
 
-  useEffect(() => {
-    return mealTimingService.subscribeToTimings((t) => setTimings(t));
-  }, []);
-
-  // Keep selectedDate synchronized when navigating between weeks or clicking a search result
   useEffect(() => {
     if (initialSelectedDate && availableDates.includes(initialSelectedDate)) {
       setSelectedDate(initialSelectedDate);
+      setExpandedDay(initialSelectedDate);
     } else if (!availableDates.includes(selectedDate)) {
-      setSelectedDate(
-        availableDates.includes(todayStr) ? todayStr : availableDates[0] || todayStr
-      );
+      const next = availableDates.includes(todayStr)
+        ? todayStr
+        : availableDates[0] || todayStr;
+      setSelectedDate(next);
+      setExpandedDay(next);
     }
   }, [weekMenu.id, initialSelectedDate]);
 
   const handleSelectDate = (date: string) => {
     if (availableDates.includes(date)) {
       setSelectedDate(date);
+      setExpandedDay(date);
     } else if (date === todayStr && onJumpToToday) {
       onJumpToToday();
     }
@@ -66,230 +71,161 @@ export const MenuPage: React.FC<MenuPageProps> = ({
   const mealsForDate = weekMenu.days[selectedDate] || [];
 
   return (
-    <div className="space-y-3.5 sm:space-y-4 pb-20">
-      {/* Top Controls: Compact Single-Line Search & View Toggle */}
+    <div className="space-y-4 pb-24">
+      {/* Top Controls: Search + Day/Week Segmented Control */}
       <div className="flex items-center gap-2">
         <button
+          type="button"
           onClick={onOpenSearch}
-          className="flex-1 min-w-0 flex items-center gap-2 px-3 py-2 rounded-xl bg-white border border-slate-200/90 text-slate-400 hover:border-slate-300 hover:text-slate-600 shadow-2xs transition-colors"
+          className="flex-1 min-w-0 flex items-center gap-2 h-10 px-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-slate-400 dark:text-slate-500 hover:border-slate-300 dark:hover:border-slate-700 transition-colors"
         >
-          <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-          <span className="text-xs sm:text-sm truncate">Search any dish...</span>
+          <Search className="w-4 h-4 shrink-0" />
+          <span className="text-sm truncate">Search dishes</span>
         </button>
 
-        <div className="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200/80 shrink-0">
+        <div
+          role="tablist"
+          aria-label="Menu view mode"
+          className="inline-flex items-center bg-slate-200/70 dark:bg-slate-800 p-1 rounded-2xl shrink-0"
+        >
           <button
-            onClick={() => setViewMode('cards')}
-            className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
-              viewMode === 'cards' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-700'
+            type="button"
+            role="tab"
+            aria-selected={viewMode === 'day'}
+            onClick={() => setViewMode('day')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+              viewMode === 'day'
+                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                : 'text-slate-600 dark:text-slate-400'
             }`}
           >
-            Daily
+            Day
           </button>
           <button
-            onClick={() => setViewMode('overview')}
-            className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
-              viewMode === 'overview' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-700'
+            type="button"
+            role="tab"
+            aria-selected={viewMode === 'week'}
+            onClick={() => setViewMode('week')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+              viewMode === 'week'
+                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                : 'text-slate-600 dark:text-slate-400'
             }`}
           >
-            Weekly
+            Week
           </button>
         </div>
       </div>
 
-      {/* Week & Day Selector */}
+      {/* Horizontal Mon–Sun Date Selector */}
       <DaySelector
         dates={availableDates}
         selectedDate={selectedDate}
         onSelectDate={handleSelectDate}
         onPreviousWeek={() => onNavigateWeek(-7)}
         onNextWeek={() => onNavigateWeek(7)}
+        onJumpToToday={onJumpToToday}
         weekLabel={weekMenu.label}
       />
 
-      {/* View Mode 1: Daily Cards */}
-      {viewMode === 'cards' && (
-        <div className="space-y-2.5">
-          <div className="flex items-center justify-between px-0.5">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              {formatFriendlyDate(selectedDate)}
-            </h2>
-            <span className="text-[11px] text-slate-400">
-              {mealsForDate.length} meals
-              {weekMenu.isRecurringTemplate ? ' • Recurring' : ' • Custom'}
-            </span>
-          </div>
-
+      {/* DAY VIEW */}
+      {viewMode === 'day' && (
+        <div className="space-y-3">
           {mealsForDate.length === 0 ? (
-            <div className="bg-white rounded-2xl p-8 text-center border border-slate-200 text-slate-500">
-              No menu published yet for this date.
+            <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 text-center border border-slate-200/75 dark:border-slate-800">
+              <p className="text-sm text-slate-500 dark:text-slate-400">
+                No menu published for this date.
+              </p>
             </div>
           ) : (
             mealsForDate.map((meal) => (
-              <MealCard
+              <MealSection
                 key={meal.id}
                 meal={meal}
                 liveAggregate={liveAggregates[meal.id]}
                 onRateClick={(m) => setSelectedMealForRating(m)}
+                variant="standard"
+                ratingRefreshKey={ratingRefreshKey}
               />
             ))
           )}
         </div>
       )}
 
-      {/* View Mode 2: Weekly Overview (Stacked mobile cards on phones, table on desktop) */}
-      {viewMode === 'overview' && (
-        <div className="space-y-3">
-          {/* Mobile Stacked Day Cards (zero horizontal scrolling!) */}
-          <div className="sm:hidden space-y-2.5">
-            {availableDates.map((dateStr) => {
-              const meals = weekMenu.days[dateStr] || [];
-              const isCurrentDay = dateStr === todayStr;
-              const d = new Date(dateStr + 'T12:00:00Z');
-              const dayLabel = d.toLocaleDateString('en-US', {
-                weekday: 'long',
-                month: 'short',
-                day: 'numeric',
-              });
+      {/* WEEK VIEW: Expandable Weekday Sections (no horizontal scrolling tables) */}
+      {viewMode === 'week' && (
+        <div className="space-y-2.5">
+          {availableDates.map((dateStr) => {
+            const meals = weekMenu.days[dateStr] || [];
+            const isToday = dateStr === todayStr;
+            const isExpanded = expandedDay === dateStr;
+            const d = new Date(dateStr + 'T12:00:00Z');
+            const weekdayTitle = d.toLocaleDateString('en-US', {
+              weekday: 'long',
+              month: 'short',
+              day: 'numeric',
+            });
 
-              return (
-                <div
-                  key={dateStr}
-                  className={`rounded-2xl border overflow-hidden shadow-2xs ${
-                    isCurrentDay
-                      ? 'bg-red-50/30 border-chitkara/40'
-                      : 'bg-white border-slate-200/90'
-                  }`}
+            return (
+              <section
+                key={dateStr}
+                className={`rounded-2xl border overflow-hidden transition-colors ${
+                  isToday
+                    ? 'bg-white dark:bg-slate-900 border-chitkara/40'
+                    : 'bg-white dark:bg-slate-900 border-slate-200/75 dark:border-slate-800'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => setExpandedDay(isExpanded ? '' : dateStr)}
+                  aria-expanded={isExpanded}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition-colors"
                 >
-                  <div className="px-3.5 py-2 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
-                    <span className="text-xs font-extrabold text-slate-900">
-                      {dayLabel}
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-[15px] font-semibold text-slate-900 dark:text-white truncate">
+                      {weekdayTitle}
                     </span>
-                    {isCurrentDay && (
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-chitkara bg-red-50 border border-red-200 px-1.5 py-0.5 rounded-full">
+                    {isToday && (
+                      <span className="text-[11px] font-semibold text-chitkara dark:text-red-300 bg-red-50 dark:bg-red-950/50 px-2 py-0.5 rounded-full shrink-0">
                         Today
                       </span>
                     )}
                   </div>
-                  <div className="divide-y divide-slate-100">
-                    {(['breakfast', 'lunch', 'snacks', 'dinner'] as const).map((slot) => {
-                      const m = meals.find((x) => x.slotId === slot);
-                      if (!m) return null;
-                      return (
-                        <div key={slot} className="p-2.5 space-y-1.5">
-                          <div className="flex items-center justify-between">
-                            <span className="text-[11px] font-bold text-slate-700">
-                              {m.name}
-                            </span>
-                            <span className="text-[10px] text-slate-400">
-                              {formatTime12h(m.startTime)} – {formatTime12h(m.endTime)}
-                            </span>
-                          </div>
-                          <MealDishesGrid
-                            dishes={m.dishes}
-                            isToday={isCurrentDay}
-                            compact
-                            showReviewBadge={false}
-                          />
+                  {isExpanded ? (
+                    <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+                  )}
+                </button>
+
+                {isExpanded && (
+                  <div className="px-3.5 pb-4 pt-1 space-y-4 border-t border-slate-100 dark:border-slate-800">
+                    {meals.map((meal) => (
+                      <div key={meal.id} className="space-y-2 pt-2">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                            {meal.name}
+                          </h3>
+                          <span className="text-xs text-slate-500 dark:text-slate-400 shrink-0">
+                            {formatTime12h(meal.startTime)} – {formatTime12h(meal.endTime)}
+                          </span>
                         </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Desktop / Tablet Timetable Table */}
-          <div className="hidden sm:block bg-white rounded-2xl border border-slate-200/90 shadow-subtle overflow-hidden">
-            <div className="p-4 border-b border-slate-100 bg-slate-50/60">
-              <h3 className="text-sm font-bold text-slate-900">
-                Weekly Timetable Overview ({weekMenu.label})
-              </h3>
-              <p className="text-xs text-slate-500">
-                All days and meal categories. &ldquo;OR&rdquo; indicates alternate-week items.
-              </p>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold uppercase tracking-wider">
-                    <th className="p-3 sticky left-0 bg-slate-50 z-10 border-r border-slate-200 min-w-[96px]">
-                      Day
-                    </th>
-                    <th className="p-3 border-r border-slate-200 min-w-[180px]">
-                      Breakfast ({formatTime12h(timings.breakfast.startTime)}–{formatTime12h(timings.breakfast.endTime)})
-                    </th>
-                    <th className="p-3 border-r border-slate-200 min-w-[200px]">
-                      Lunch ({formatTime12h(timings.lunch.startTime)}–{formatTime12h(timings.lunch.endTime)})
-                    </th>
-                    <th className="p-3 border-r border-slate-200 min-w-[180px]">
-                      Snacks ({formatTime12h(timings.snacks.startTime)}–{formatTime12h(timings.snacks.endTime)})
-                    </th>
-                    <th className="p-3 min-w-[200px]">
-                      Dinner ({formatTime12h(timings.dinner.startTime)}–{formatTime12h(timings.dinner.endTime)})
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {availableDates.map((dateStr) => {
-                    const meals = weekMenu.days[dateStr] || [];
-                    const isCurrentDay = dateStr === todayStr;
-
-                    const renderMealCell = (slot: string) => {
-                      const m = meals.find((x) => x.slotId === slot);
-                      if (!m) return '—';
-                      return (
-                        <MealDishesGrid
-                          dishes={m.dishes}
-                          isToday={isCurrentDay}
+                        <FoodGrid
+                          dishes={meal.dishes}
+                          isToday={isToday}
                           compact
-                          showReviewBadge={false}
                         />
-                      );
-                    };
-
-                    const d = new Date(dateStr + 'T12:00:00Z');
-                    const dayName = d.toLocaleDateString('en-US', { weekday: 'short' });
-                    const dayNum = d.getUTCDate();
-
-                    return (
-                      <tr
-                        key={dateStr}
-                        className={isCurrentDay ? 'bg-red-50/40 font-medium' : 'hover:bg-slate-50/50'}
-                      >
-                        <td className="p-3 sticky left-0 bg-white z-10 border-r border-slate-200 font-bold text-slate-900 whitespace-nowrap align-top">
-                          <div className="flex items-center gap-1.5">
-                            <span>{dayName} {dayNum}</span>
-                            {isCurrentDay && (
-                              <span className="w-2 h-2 rounded-full bg-chitkara" title="Today" />
-                            )}
-                          </div>
-                        </td>
-                        <td className="p-2.5 border-r border-slate-200 align-top">
-                          {renderMealCell('breakfast')}
-                        </td>
-                        <td className="p-2.5 border-r border-slate-200 align-top">
-                          {renderMealCell('lunch')}
-                        </td>
-                        <td className="p-2.5 border-r border-slate-200 align-top">
-                          {renderMealCell('snacks')}
-                        </td>
-                        <td className="p-2.5 align-top">
-                          {renderMealCell('dinner')}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            );
+          })}
         </div>
       )}
 
-      {/* Official Collapsible Mess Guidelines */}
+      {/* Single Collapsible Guidelines Note (explains "/" alternate-week availability once) */}
       <MessGuidelinesCard guidelines={weekMenu.guidelines} />
 
       {/* Rating Modal */}
@@ -297,6 +233,9 @@ export const MenuPage: React.FC<MenuPageProps> = ({
         meal={selectedMealForRating}
         isOpen={Boolean(selectedMealForRating)}
         onClose={() => setSelectedMealForRating(null)}
+        onRatingSubmitted={() => {
+          setRatingRefreshKey((k) => k + 1);
+        }}
       />
     </div>
   );

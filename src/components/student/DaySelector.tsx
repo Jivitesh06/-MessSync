@@ -1,13 +1,14 @@
 import React from 'react';
-import { ChevronLeft, ChevronRight, Calendar as CalendarIcon } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { getTodayIST } from '@/utils/dateUtils';
 
 interface DaySelectorProps {
-  dates: string[]; // array of ISO dates for this week
+  dates: string[];
   selectedDate: string;
   onSelectDate: (date: string) => void;
   onPreviousWeek?: () => void;
   onNextWeek?: () => void;
+  onJumpToToday?: () => void;
   weekLabel?: string;
 }
 
@@ -17,9 +18,11 @@ export const DaySelector: React.FC<DaySelectorProps> = ({
   onSelectDate,
   onPreviousWeek,
   onNextWeek,
+  onJumpToToday,
   weekLabel,
 }) => {
   const todayStr = getTodayIST();
+  const isViewingToday = selectedDate === todayStr;
 
   const getDayInfo = (dateStr: string) => {
     const d = new Date(dateStr + 'T12:00:00Z');
@@ -31,32 +34,37 @@ export const DaySelector: React.FC<DaySelectorProps> = ({
 
   return (
     <div className="space-y-2">
-      {/* Week Header & Pagination */}
-      <div className="flex items-center justify-between px-1">
-        <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-          {weekLabel || 'Select Day'}
+      {/* Week Pagination Header */}
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[13px] font-medium text-slate-600 dark:text-slate-300 truncate">
+          {weekLabel || 'This week'}
         </span>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 shrink-0">
+          {!isViewingToday && (
+            <button
+              type="button"
+              onClick={() => (onJumpToToday ? onJumpToToday() : onSelectDate(todayStr))}
+              className="text-xs font-semibold px-2.5 py-1 rounded-full text-chitkara dark:text-red-400 bg-red-50 dark:bg-red-950/50 hover:bg-red-100 dark:hover:bg-red-950 transition-colors"
+            >
+              Today
+            </button>
+          )}
           {onPreviousWeek && (
             <button
+              type="button"
               onClick={onPreviousWeek}
-              className="p-1 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-200/60 active-press transition-colors"
-              title="Previous Week"
+              aria-label="Previous week"
+              className="w-8 h-8 rounded-full flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800 active-press transition-colors"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
           )}
-          <button
-            onClick={() => onSelectDate(todayStr)}
-            className="text-xs font-semibold px-2 py-0.5 rounded-md text-chitkara hover:bg-red-50 transition-colors"
-          >
-            Today
-          </button>
           {onNextWeek && (
             <button
+              type="button"
               onClick={onNextWeek}
-              className="p-1 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-200/60 active-press transition-colors"
-              title="Next Week"
+              aria-label="Next week"
+              className="w-8 h-8 rounded-full flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800 active-press transition-colors"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -64,8 +72,8 @@ export const DaySelector: React.FC<DaySelectorProps> = ({
         </div>
       </div>
 
-      {/* Horizontal Day Chips */}
-      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
+      {/* Horizontal Mon–Sun Selector */}
+      <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
         {dates.map((dateStr) => {
           const { dayName, dayNum, isToday } = getDayInfo(dateStr);
           const isSelected = dateStr === selectedDate;
@@ -73,27 +81,33 @@ export const DaySelector: React.FC<DaySelectorProps> = ({
           return (
             <button
               key={dateStr}
+              type="button"
               onClick={() => onSelectDate(dateStr)}
-              className={`flex-1 min-w-[3.6rem] py-2 px-1.5 rounded-xl flex flex-col items-center justify-center transition-all active-press select-none border ${
+              aria-pressed={isSelected}
+              aria-label={`${dayName} ${dayNum}${isToday ? ' (Today)' : ''}`}
+              className={`min-h-[54px] py-1.5 px-1 rounded-2xl flex flex-col items-center justify-center transition-all active-press select-none ${
                 isSelected
-                  ? 'bg-chitkara text-white border-chitkara shadow-xs scale-102 font-bold'
-                  : 'bg-white text-slate-700 border-slate-200/90 hover:border-slate-300 hover:bg-slate-50'
+                  ? 'bg-chitkara text-white font-semibold'
+                  : isToday
+                  ? 'bg-red-50/80 dark:bg-red-950/40 text-chitkara dark:text-red-300 border border-chitkara/30'
+                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200/70 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
               }`}
             >
-              <span className={`text-[11px] uppercase tracking-wider ${isSelected ? 'text-white/90' : 'text-slate-400 font-semibold'}`}>
+              <span
+                className={`text-[10px] leading-tight ${
+                  isSelected ? 'text-white/85' : isToday ? 'text-chitkara/80 dark:text-red-300/80' : 'text-slate-400'
+                }`}
+              >
                 {dayName}
               </span>
-              <span className="text-base font-extrabold leading-tight">
+              <span className="text-[15px] font-semibold leading-tight mt-0.5">
                 {dayNum}
               </span>
-              {isToday && (
-                <span
-                  className={`w-1.5 h-1.5 rounded-full mt-0.5 ${
-                    isSelected ? 'bg-white' : 'bg-chitkara'
-                  }`}
-                  title="Today"
-                />
-              )}
+              <span
+                className={`w-1 h-1 rounded-full mt-0.5 ${
+                  isToday ? (isSelected ? 'bg-white' : 'bg-chitkara') : 'bg-transparent'
+                }`}
+              />
             </button>
           );
         })}

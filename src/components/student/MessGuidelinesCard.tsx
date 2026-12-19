@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronDown, ChevronUp, Info } from 'lucide-react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 import { OFFICIAL_MESS_GUIDELINES } from '@/data/chitkaraInitialMenu';
 
 interface MessGuidelinesCardProps {
@@ -15,26 +15,16 @@ export const MessGuidelinesCard: React.FC<MessGuidelinesCardProps> = ({
   const items = guidelines && guidelines.length > 0 ? guidelines : OFFICIAL_MESS_GUIDELINES;
 
   return (
-    <section className="bg-white rounded-2xl border border-slate-200/90 shadow-subtle overflow-hidden">
+    <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/75 dark:border-slate-800 overflow-hidden">
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
-        className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-slate-50/70 transition-colors"
+        className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition-colors"
       >
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-red-50 text-chitkara flex items-center justify-center shrink-0">
-            <Info className="w-4 h-4" />
-          </div>
-          <div>
-            <h3 className="text-sm font-bold text-slate-900 leading-tight">
-              Mess Guidelines
-            </h3>
-            <p className="text-[11px] text-slate-500">
-              Official notices on alternate items, refills &amp; sick meals
-            </p>
-          </div>
-        </div>
+        <span className="text-sm font-medium text-slate-700 dark:text-slate-200">
+          Mess guidelines
+        </span>
         {open ? (
           <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
         ) : (
@@ -43,15 +33,10 @@ export const MessGuidelinesCard: React.FC<MessGuidelinesCardProps> = ({
       </button>
 
       {open && (
-        <div className="px-4 pb-4 pt-1 border-t border-slate-100 bg-slate-50/50">
-          <ul className="space-y-2.5 mt-2">
+        <div className="px-4 pb-4 pt-1 border-t border-slate-100 dark:border-slate-800">
+          <ul className="space-y-2 mt-2 list-disc list-inside text-[13px] text-slate-600 dark:text-slate-300 leading-relaxed">
             {items.map((rule, idx) => (
-              <li key={idx} className="flex items-start gap-2.5 text-xs text-slate-700 leading-relaxed">
-                <span className="w-5 h-5 rounded-full bg-white border border-slate-200 text-[10px] font-bold text-chitkara flex items-center justify-center shrink-0 mt-0.5">
-                  {idx + 1}
-                </span>
-                <span>{rule}</span>
-              </li>
+              <li key={idx}>{rule}</li>
             ))}
           </ul>
         </div>

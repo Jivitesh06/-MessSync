@@ -19,7 +19,7 @@ import {
   parseSlashAlternativeInput,
   resolveDishStructure,
 } from '@/utils/menuItemUtils';
-import { DishChip } from '@/components/student/DishChip';
+import { AlternativeFoodTile } from '@/components/student/AlternativeFoodTile';
 
 interface OcrReviewViewProps {
   photoUrl: string;
@@ -379,7 +379,7 @@ export const OcrReviewView: React.FC<OcrReviewViewProps> = ({
                         </div>
 
                         <div className="pt-1">
-                          <DishChip dish={dish} showReviewBadge={false} compact />
+                          <AlternativeFoodTile dish={dish} showReviewBadge={false} compact />
                         </div>
 
                         {dish.needsReview && (

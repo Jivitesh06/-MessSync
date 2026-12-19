@@ -15,6 +15,8 @@ import {
   isMealEligibleToRate,
   formatRatingDate,
 } from '../src/utils/dateUtils.js';
+import { getFoodEmoji, DEFAULT_FOOD_EMOJI } from '../src/utils/foodEmoji.js';
+import { selectMealSchedule } from '../src/hooks/useMealSchedule.js';
 import { computeWeekDiff, applyAcceptedDiff } from '../src/services/diffService.js';
 import { parseMenuTextToWeek } from '../src/services/ocrService.js';
 
@@ -355,6 +357,58 @@ test('Scenario 12: Historical overall rating uses exact weighted average and han
   assert.ok(formatRatingDate({ toDate: () => new Date('2026-12-19T12:00:00Z') }).includes('Dec'));
   assert.ok(formatRatingDate('2026-12-19T12:00:00Z').includes('Dec'));
   assert.strictEqual(formatRatingDate(null), '');
+});
+
+// Scenario 13: Deterministic Food Emoji Mapping
+test('Scenario 13: Food emoji mapping returns deterministic relevant emojis and neutral fallback', () => {
+  assert.strictEqual(getFoodEmoji('Dal Makhani'), '🥣');
+  assert.strictEqual(getFoodEmoji('Jeera Rice'), '🍚');
+  assert.strictEqual(getFoodEmoji('Aloo Paratha'), '🫓');
+  assert.strictEqual(getFoodEmoji('Aloo Jeera'), '🥔');
+  assert.strictEqual(getFoodEmoji('Salad'), '🥗');
+  assert.strictEqual(getFoodEmoji('Tea'), '☕');
+  assert.strictEqual(getFoodEmoji('Cornflakes With Milk'), '🥛');
+  assert.strictEqual(getFoodEmoji('Sandwich'), '🥪');
+  assert.strictEqual(getFoodEmoji('Fruit'), '🍎');
+  assert.strictEqual(getFoodEmoji('Egg Bhurji'), '🥚');
+  assert.strictEqual(getFoodEmoji('Paneer & Egg Curry (2 Pcs)'), '🥚');
+  assert.strictEqual(getFoodEmoji('Veg Pasta'), '🍝');
+  assert.strictEqual(getFoodEmoji('Gulab Jamun'), '🍮');
+  assert.strictEqual(getFoodEmoji('Chips'), '🍟');
+  assert.strictEqual(getFoodEmoji('Mystery Chef Dish'), DEFAULT_FOOD_EMOJI);
+  assert.strictEqual(getFoodEmoji('Dal Makhani'), getFoodEmoji('Dal Makhani'));
+});
+
+// Scenario 14: Chronological Upcoming Meals Selector (Zero Completed Meals on Today)
+test('Scenario 14: selectMealSchedule excludes completed meals and rolls over cleanly after dinner', () => {
+  const menu = buildWeekMenuForDate('2026-12-14');
+  const sat = menu.days['2026-12-19'];
+  const sun = menu.days['2026-12-20'];
+
+  // During Breakfast (08:00) -> primary: Breakfast, upcoming: [Lunch, Snacks, Dinner]
+  const atBreakfast = selectMealSchedule(sat, sun, new Date('2026-12-19T08:00:00'));
+  assert.strictEqual(atBreakfast.primaryMeal.slotId, 'breakfast');
+  assert.strictEqual(atBreakfast.isTomorrow, false);
+  assert.deepStrictEqual(atBreakfast.upcomingMeals.map((m) => m.slotId), ['lunch', 'snacks', 'dinner']);
+
+  // During Lunch (13:00) -> primary: Lunch, upcoming: [Snacks, Dinner] (no Breakfast!)
+  const atLunch = selectMealSchedule(sat, sun, new Date('2026-12-19T13:00:00'));
+  assert.strictEqual(atLunch.primaryMeal.slotId, 'lunch');
+  assert.deepStrictEqual(atLunch.upcomingMeals.map((m) => m.slotId), ['snacks', 'dinner']);
+
+  // During Dinner (20:00) -> primary: Dinner, upcoming: [Tomorrow's Breakfast]
+  const atDinner = selectMealSchedule(sat, sun, new Date('2026-12-19T20:00:00'));
+  assert.strictEqual(atDinner.primaryMeal.slotId, 'dinner');
+  assert.strictEqual(atDinner.upcomingMeals.length, 1);
+  assert.strictEqual(atDinner.upcomingMeals[0].slotId, 'breakfast');
+  assert.strictEqual(atDinner.upcomingMeals[0].date, '2026-12-20');
+
+  // After Dinner (21:00) -> primary: Tomorrow's Breakfast (isTomorrow: true), upcoming: []
+  const afterDinner = selectMealSchedule(sat, sun, new Date('2026-12-19T21:00:00'));
+  assert.strictEqual(afterDinner.primaryMeal.slotId, 'breakfast');
+  assert.strictEqual(afterDinner.primaryMeal.date, '2026-12-20');
+  assert.strictEqual(afterDinner.isTomorrow, true);
+  assert.strictEqual(afterDinner.upcomingMeals.length, 0);
 });
 
 console.log(`\n========================================`);

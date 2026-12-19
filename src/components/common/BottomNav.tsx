@@ -8,37 +8,38 @@ interface BottomNavProps {
   onTabChange: (tab: NavTab) => void;
 }
 
-export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange }) => {
-  const tabs = [
-    { id: 'home' as NavTab, label: 'Today', icon: Utensils },
-    { id: 'menu' as NavTab, label: 'Menu', icon: CalendarDays },
-    { id: 'ratings' as NavTab, label: 'Ratings', icon: Star },
-    { id: 'more' as NavTab, label: 'More', icon: MoreHorizontal },
-  ];
+const TABS: Array<{ id: NavTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+  { id: 'home', label: 'Today', icon: Utensils },
+  { id: 'menu', label: 'Menu', icon: CalendarDays },
+  { id: 'ratings', label: 'Ratings', icon: Star },
+  { id: 'more', label: 'More', icon: MoreHorizontal },
+];
 
+export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange }) => {
   return (
-    <nav className="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 pb-[max(0.35rem,env(safe-area-inset-bottom))]">
-      <div className="max-w-md mx-auto grid grid-cols-4 h-13 sm:h-14 pt-1">
-        {tabs.map((tab) => {
+    <nav
+      aria-label="Main navigation"
+      className="fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800 pb-[max(0.4rem,env(safe-area-inset-bottom))]"
+    >
+      <div className="max-w-md mx-auto grid grid-cols-4 h-14">
+        {TABS.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
 
           return (
             <button
               key={tab.id}
+              type="button"
               onClick={() => onTabChange(tab.id)}
-              className={`flex flex-col items-center justify-center gap-0.5 py-1 transition-colors select-none ${
-                isActive ? 'text-chitkara' : 'text-slate-500 hover:text-slate-700'
+              aria-current={isActive ? 'page' : undefined}
+              className={`flex flex-col items-center justify-center gap-0.5 min-h-[44px] transition-colors select-none ${
+                isActive
+                  ? 'text-chitkara dark:text-red-400'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
               }`}
             >
-              <div
-                className={`px-3 py-0.5 rounded-full transition-colors ${
-                  isActive ? 'bg-red-50' : 'bg-transparent'
-                }`}
-              >
-                <Icon className={`w-[19px] h-[19px] ${isActive ? 'stroke-[2.4]' : 'stroke-[1.9]'}`} />
-              </div>
-              <span className={`text-[10px] leading-none ${isActive ? 'font-bold' : 'font-medium'}`}>
+              <Icon className={`w-5 h-5 ${isActive ? 'stroke-[2.3]' : 'stroke-[1.75]'}`} />
+              <span className={`text-[10px] leading-tight ${isActive ? 'font-semibold' : 'font-medium'}`}>
                 {tab.label}
               </span>
             </button>
