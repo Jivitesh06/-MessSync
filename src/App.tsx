@@ -160,7 +160,7 @@ export const App: React.FC = () => {
       )}
 
       {/* Main Content Area */}
-      <main className="flex-1 max-w-2xl w-full mx-auto px-4 py-4 sm:py-6">
+      <main className="flex-1 max-w-2xl w-full mx-auto px-3 py-2.5 sm:px-4 sm:py-5">
         {activeTab === 'admin' ? (
           <AdminPage
             currentWeekMenu={weekMenu}

@@ -37,21 +37,24 @@ export const MealCard: React.FC<MealCardProps> = ({
   };
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/90 shadow-subtle overflow-hidden transition-all hover:border-slate-300">
-      <div className="p-4 sm:p-5">
+    <div
+      id={`meal-card-${meal.slotId}`}
+      className="bg-white rounded-2xl border border-slate-200/90 shadow-subtle overflow-hidden transition-all hover:border-slate-300 scroll-mt-16"
+    >
+      <div className="p-3.5 sm:p-4">
         {/* Header: Title, Timings, Status Badge */}
-        <div className="flex items-start justify-between gap-2 mb-3">
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
+        <div className="flex items-start justify-between gap-2 mb-2.5">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <h3 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight leading-tight">
                 {meal.name}
               </h3>
-              <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${statusInfo.badgeColor}`}>
+              <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${statusInfo.badgeColor}`}>
                 {statusInfo.badgeText}
               </span>
             </div>
-            <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-0.5">
-              <Clock className="w-3.5 h-3.5 text-slate-400" />
+            <div className="flex items-center gap-1 text-[11px] text-slate-500 mt-0.5">
+              <Clock className="w-3 h-3 text-slate-400" />
               <span>
                 {formatTime12h(meal.startTime)} – {formatTime12h(meal.endTime)}
               </span>
@@ -61,13 +64,13 @@ export const MealCard: React.FC<MealCardProps> = ({
           {/* Rating Pill / Quick Rate Button */}
           <button
             onClick={() => onRateClick(meal)}
-            className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100/80 border border-amber-200/80 text-amber-900 text-xs font-bold active-press transition-colors shrink-0"
+            className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-50 hover:bg-amber-100/80 border border-amber-200/80 text-amber-900 text-xs font-bold active-press transition-colors shrink-0"
             title="Click to rate this meal"
           >
-            <Star className={`w-3.5 h-3.5 ${ratingCount > 0 ? 'fill-amber-400 text-amber-400' : 'text-amber-400/60'}`} />
+            <Star className={`w-3 h-3 ${ratingCount > 0 ? 'fill-amber-400 text-amber-400' : 'text-amber-400/70'}`} />
             <span>{ratingCount > 0 ? ratingAvg.toFixed(1) : 'Rate'}</span>
             {ratingCount > 0 && (
-              <span className="text-[10px] text-amber-700 font-medium hidden sm:inline">
+              <span className="text-[10px] text-amber-700 font-medium">
                 ({ratingCount})
               </span>
             )}
@@ -75,24 +78,24 @@ export const MealCard: React.FC<MealCardProps> = ({
         </div>
 
         {/* Dishes & Alternative Groups */}
-        <div className="mb-4">
+        <div className="mb-3">
           <MealDishesGrid dishes={meal.dishes} isToday={statusInfo.isToday} />
         </div>
 
         {/* Footer: Rating breakdown toggle & Rate action */}
-        <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
+        <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-[11px] sm:text-xs">
           <button
             onClick={handleToggleReviews}
-            className="flex items-center gap-1 text-slate-500 hover:text-slate-800 font-medium py-1 transition-colors"
+            className="flex items-center gap-1 text-slate-500 hover:text-slate-800 font-medium py-0.5 transition-colors"
           >
             <MessageSquare className="w-3.5 h-3.5 text-slate-400" />
-            <span>Student Feedback{ratingCount > 0 ? ` (${ratingCount})` : ''}</span>
+            <span>Feedback{ratingCount > 0 ? ` (${ratingCount})` : ''}</span>
             {showReviews ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           </button>
 
           <button
             onClick={() => onRateClick(meal)}
-            className="font-semibold text-chitkara hover:text-chitkara-dark py-1 px-2 rounded-md hover:bg-red-50 transition-colors"
+            className="font-semibold text-chitkara hover:text-chitkara-dark py-0.5 px-2 rounded-md hover:bg-red-50 transition-colors"
           >
             Rate Meal
           </button>
@@ -100,18 +103,17 @@ export const MealCard: React.FC<MealCardProps> = ({
 
         {/* Expanded Student Feedback & Distribution */}
         {showReviews && (
-          <div className="mt-3 pt-3 border-t border-slate-100 text-xs space-y-3 bg-slate-50/70 -mx-4 -mb-4 p-4">
-            {/* Tag breakdown */}
+          <div className="mt-2.5 pt-2.5 border-t border-slate-100 text-xs space-y-2.5 bg-slate-50/70 -mx-3.5 -mb-3.5 sm:-mx-4 sm:-mb-4 p-3.5 sm:p-4">
             {liveAggregate?.tagCounts && Object.values(liveAggregate.tagCounts).some((c) => c > 0) && (
               <div>
-                <p className="font-semibold text-slate-600 mb-1.5">What students like:</p>
-                <div className="flex flex-wrap gap-1.5">
+                <p className="font-semibold text-slate-600 mb-1">What students like:</p>
+                <div className="flex flex-wrap gap-1">
                   {Object.entries(liveAggregate.tagCounts).map(([tag, count]) => {
                     if (count <= 0) return null;
                     return (
                       <span
                         key={tag}
-                        className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700 font-medium capitalize"
+                        className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700 font-medium capitalize text-[11px]"
                       >
                         {tag}: <strong>{count}</strong>
                       </span>
@@ -121,19 +123,18 @@ export const MealCard: React.FC<MealCardProps> = ({
               </div>
             )}
 
-            {/* Recent student comments */}
             <div>
-              <p className="font-semibold text-slate-600 mb-1.5">Recent Comments:</p>
+              <p className="font-semibold text-slate-600 mb-1">Recent Comments:</p>
               {loadingReviews ? (
                 <p className="text-slate-400">Loading student reviews...</p>
               ) : reviews.length === 0 ? (
                 <p className="text-slate-400 italic">No ratings yet. Be the first to rate this meal!</p>
               ) : (
-                <div className="space-y-2">
+                <div className="space-y-1.5">
                   {reviews.map((r) => (
                     <div key={r.id} className="bg-white p-2.5 rounded-lg border border-slate-200/80 shadow-2xs">
                       <div className="flex items-center justify-between mb-1">
-                        <div className="flex items-center gap-1 text-amber-500 font-bold">
+                        <div className="flex items-center gap-0.5 text-amber-500 font-bold">
                           {Array.from({ length: r.rating }).map((_, i) => (
                             <Star key={i} className="w-3 h-3 fill-amber-400" />
                           ))}

@@ -20,7 +20,6 @@ export const CurrentMealHero: React.FC<CurrentMealHeroProps> = ({
   onRateClick,
   onViewDayMenu,
 }) => {
-  // Tick every 15 seconds so status and countdown update automatically without page reload
   const [now, setNow] = useState<Date>(getNowInIST());
 
   useEffect(() => {
@@ -32,8 +31,8 @@ export const CurrentMealHero: React.FC<CurrentMealHeroProps> = ({
 
   if (!meal) {
     return (
-      <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs text-center">
-        <p className="text-slate-500 font-medium">No meal schedule available for this time.</p>
+      <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs text-center">
+        <p className="text-slate-500 text-sm font-medium">No meal schedule available for this time.</p>
       </div>
     );
   }
@@ -44,96 +43,85 @@ export const CurrentMealHero: React.FC<CurrentMealHeroProps> = ({
 
   return (
     <div className="relative overflow-hidden bg-white rounded-2xl border border-slate-200/90 shadow-elevated transition-all">
-      {/* Top Brand Accent Bar */}
-      <div className="h-1.5 w-full bg-gradient-to-r from-chitkara via-red-500 to-amber-500" />
+      {/* Slim Top Brand Accent Bar */}
+      <div className="h-1 w-full bg-gradient-to-r from-chitkara via-red-500 to-amber-500" />
 
-      <div className="p-5 sm:p-6">
-        {/* Header row: Context tag & Status badge */}
-        <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
-            <Clock className="w-3.5 h-3.5 text-slate-400" />
-            <span>
+      <div className="p-3.5 sm:p-5">
+        {/* Row 1: Date/time + Status badge */}
+        <div className="flex items-center justify-between gap-2 mb-1.5">
+          <div className="flex items-center gap-1 text-[11px] font-semibold text-slate-500 min-w-0">
+            <Clock className="w-3 h-3 text-slate-400 shrink-0" />
+            <span className="truncate">
               {isTomorrow ? 'Tomorrow' : formatFriendlyDate(meal.date)} •{' '}
               {formatTime12h(meal.startTime)} – {formatTime12h(meal.endTime)}
             </span>
           </div>
 
-          {/* Status Badge */}
-          <div className="flex items-center gap-1.5">
+          <span
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-semibold border shrink-0 ${statusInfo.badgeColor}`}
+          >
             <span
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border ${statusInfo.badgeColor}`}
-            >
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  statusInfo.status === 'serving_now'
-                    ? 'bg-emerald-500 animate-ping'
-                    : statusInfo.status === 'coming_up'
-                    ? 'bg-amber-500'
-                    : 'bg-slate-400'
-                }`}
-              />
-              {statusInfo.badgeText}
-            </span>
-          </div>
+              className={`w-1.5 h-1.5 rounded-full ${
+                statusInfo.status === 'serving_now'
+                  ? 'bg-emerald-500 animate-ping'
+                  : statusInfo.status === 'coming_up'
+                  ? 'bg-amber-500'
+                  : 'bg-slate-400'
+              }`}
+            />
+            {statusInfo.badgeText}
+          </span>
         </div>
 
-        {/* Meal Name & Countdown */}
-        <div className="flex items-baseline justify-between gap-3 mb-4 flex-wrap">
-          <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-            {meal.name}
-          </h2>
+        {/* Row 2: Meal name + inline rating + countdown */}
+        <div className="flex items-center justify-between gap-2 mb-2.5 flex-wrap">
+          <div className="flex items-baseline gap-2 min-w-0">
+            <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight leading-tight">
+              {meal.name}
+            </h2>
+            {ratingCount > 0 ? (
+              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-amber-50 border border-amber-200/80 text-amber-800 text-[11px] font-bold">
+                <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                {ratingAvg.toFixed(1)}
+                <span className="font-normal text-amber-700/80 ml-0.5">({ratingCount})</span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 text-[11px] text-slate-400 font-medium">
+                <Star className="w-3 h-3 text-slate-300" />
+                No ratings yet
+              </span>
+            )}
+          </div>
+
           {statusInfo.countdownText && (
-            <span className="text-xs sm:text-sm font-semibold text-chitkara bg-red-50 px-2.5 py-1 rounded-lg border border-red-100">
+            <span className="text-[11px] font-bold text-chitkara bg-red-50 px-2 py-0.5 rounded-md border border-red-100 shrink-0">
               {statusInfo.countdownText}
             </span>
           )}
         </div>
 
-        {/* Rating summary strip */}
-        <div className="flex items-center gap-2 mb-5">
-          {ratingCount > 0 ? (
-            <>
-              <div className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200/70 text-amber-800 text-xs font-bold">
-                <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                <span>{ratingAvg.toFixed(1)}</span>
-              </div>
-              <span className="text-xs text-slate-500">
-                Based on <strong className="text-slate-700 font-semibold">{ratingCount}</strong> student rating{ratingCount !== 1 ? 's' : ''}
-              </span>
-            </>
-          ) : (
-            <div className="flex items-center gap-1.5 text-xs text-slate-500 font-medium bg-slate-50 px-2.5 py-1 rounded-md border border-slate-200/60">
-              <Star className="w-3.5 h-3.5 text-amber-400/60" />
-              <span>No ratings yet</span>
-            </div>
-          )}
-        </div>
-
-        {/* Dishes List */}
-        <div className="mb-6">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2.5">
-            {isTomorrow ? "Tomorrow's Dishes" : "Today's Dishes"}
-          </h3>
+        {/* Row 3: Compact Dishes Grid (regular grouped cleanly, alternatives below) */}
+        <div className="mb-3">
           <MealDishesGrid dishes={meal.dishes} isToday={statusInfo.isToday} />
         </div>
 
-        {/* Action Buttons */}
-        <div className="flex items-center gap-3 pt-2 border-t border-slate-100">
+        {/* Row 4: Slim Action Bar */}
+        <div className="flex items-center gap-2 pt-2.5 border-t border-slate-100">
           <button
             onClick={() => onRateClick(meal)}
-            className="flex-1 flex items-center justify-center gap-2 bg-chitkara text-white hover:bg-chitkara-dark px-4 py-2.5 rounded-xl font-semibold text-sm shadow-xs transition-colors active-press"
+            className="flex-1 flex items-center justify-center gap-1.5 bg-chitkara text-white hover:bg-chitkara-dark px-3.5 py-2 rounded-xl font-bold text-xs sm:text-sm shadow-2xs transition-colors active-press"
           >
-            <Star className="w-4 h-4 fill-white/80" />
+            <Star className="w-3.5 h-3.5 fill-white/80" />
             <span>Rate This Meal</span>
           </button>
 
           {onViewDayMenu && (
             <button
               onClick={onViewDayMenu}
-              className="flex items-center justify-center gap-1 px-3 py-2.5 rounded-xl font-semibold text-sm text-slate-700 hover:text-slate-900 hover:bg-slate-100 transition-colors active-press"
+              className="flex items-center justify-center gap-0.5 px-3 py-2 rounded-xl font-semibold text-xs sm:text-sm text-slate-700 hover:text-slate-900 bg-slate-100/80 hover:bg-slate-200/70 transition-colors active-press shrink-0"
             >
               <span>Full Day</span>
-              <ChevronRight className="w-4 h-4" />
+              <ChevronRight className="w-3.5 h-3.5" />
             </button>
           )}
         </div>
