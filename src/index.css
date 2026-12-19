@@ -42,9 +42,13 @@
     --alt-border: rgba(146, 101, 24, 0.28);
     --alt-label: #7C5110;       /* ~6.2:1 on #FBF6EC */
 
-    /* Frosted Tab Bar (90% opacity + 24px blur so scrolling content stays unreadable) */
+    /* Frosted Floating Pill Tab Bar */
     --tab-bg: rgba(255, 255, 255, 0.90);
     --tab-border: rgba(60, 60, 67, 0.16);
+    --pill-tab-bg: rgba(255, 255, 255, 0.82);
+    --pill-tab-border: rgba(0, 0, 0, 0.08);
+    --pill-tab-inactive: #636366;
+    --pill-tab-active-bg: rgba(215, 25, 32, 0.12);
 
     --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 16px rgba(0, 0, 0, 0.035);
     --shadow-tile: none;
@@ -98,6 +102,10 @@
 
     --tab-bg: rgba(28, 28, 30, 0.90);
     --tab-border: rgba(255, 255, 255, 0.14);
+    --pill-tab-bg: rgba(28, 28, 30, 0.82);
+    --pill-tab-border: rgba(255, 255, 255, 0.10);
+    --pill-tab-inactive: #AEAEB2;
+    --pill-tab-active-bg: rgba(255, 107, 99, 0.18);
 
     --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
     --shadow-tile: none;
@@ -205,7 +213,22 @@
 }
 
 .pb-tab-bar {
-  padding-bottom: calc(5.75rem + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px));
+}
+
+/* Floating pill tab bar indicator & tap feedback */
+.pill-tab-indicator {
+  transition: transform 300ms cubic-bezier(0.34, 1.36, 0.64, 1);
+  will-change: transform;
+}
+
+.pill-tab-btn {
+  transition: transform 120ms cubic-bezier(0.25, 0.46, 0.45, 0.94),
+    color 180ms ease;
+}
+
+.pill-tab-btn:active {
+  transform: scale(0.96);
 }
 
 /* Native press feedback */

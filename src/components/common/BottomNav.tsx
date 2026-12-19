@@ -16,57 +16,80 @@ const TABS: Array<{ id: NavTab; label: string; icon: LucideIcon }> = [
 ];
 
 /**
- * Frosted native tab bar (90% opacity + 24px blur, 1px hairline, no heavy shadow).
- * Selected state uses brand color + filled icon + bold label + aria-selected.
- * Every tab hit area >= 48dp; tab bar itself never animates.
+ * Floating iOS pill navigation bar:
+ * - Fixed 16px from left/right, calc(12px + safe-area-inset-bottom) from bottom.
+ * - 68px tall, fully rounded, frosted blur + saturate, 1px subtle border & soft shadow.
+ * - Smoothly sliding translucent brand-red pill behind the active tab (300ms spring-like curve).
  */
 export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, onTabChange }) => {
-  return (
-    <nav
-      aria-label="Main navigation"
-      role="tablist"
-      style={{
-        backgroundColor: 'var(--tab-bg)',
-        borderTopColor: 'var(--tab-border)',
-        backdropFilter: 'blur(24px)',
-        WebkitBackdropFilter: 'blur(24px)',
-      }}
-      className="fixed bottom-0 inset-x-0 z-40 border-t pb-[max(0.35rem,env(safe-area-inset-bottom))]"
-    >
-      <div className="max-w-lg mx-auto grid grid-cols-4 h-[56px]">
-        {TABS.map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
+  const activeIndex = Math.max(0, TABS.findIndex((t) => t.id === activeTab));
 
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              aria-current={isActive ? 'page' : undefined}
-              onClick={() => onTabChange(tab.id)}
-              className="flex flex-col items-center justify-center gap-1 min-h-[48px] select-none"
-              style={{
-                color: isActive ? 'var(--brand)' : 'var(--label-secondary)',
-              }}
-            >
-              <Icon
-                className="w-[22px] h-[22px]"
-                strokeWidth={isActive ? 2.25 : 1.75}
-                fill={isActive && tab.id === 'ratings' ? 'currentColor' : 'none'}
-              />
-              <span
-                className={`text-caption leading-none ${
-                  isActive ? 'font-bold' : 'font-medium'
-                }`}
+  return (
+    <div
+      className="fixed left-4 right-4 z-40 pointer-events-none flex justify-center"
+      style={{ bottom: 'calc(12px + env(safe-area-inset-bottom, 0px))' }}
+    >
+      <nav
+        aria-label="Main navigation"
+        role="tablist"
+        style={{
+          height: '68px',
+          borderRadius: '999px',
+          backgroundColor: 'var(--pill-tab-bg)',
+          borderColor: 'var(--pill-tab-border)',
+          boxShadow: '0 12px 32px rgba(0, 0, 0, 0.35)',
+          backdropFilter: 'blur(24px) saturate(180%)',
+          WebkitBackdropFilter: 'blur(24px) saturate(180%)',
+        }}
+        className="pointer-events-auto w-full max-w-[420px] border p-1.5 relative flex items-center"
+      >
+        {/* Sliding active indicator pill */}
+        <div
+          className="relative grid grid-cols-4 w-full h-full items-center"
+        >
+          <span
+            aria-hidden="true"
+            className="pill-tab-indicator absolute inset-y-0 left-0 w-1/4 rounded-full pointer-events-none"
+            style={{
+              backgroundColor: 'var(--pill-tab-active-bg)',
+              transform: `translateX(${activeIndex * 100}%)`,
+            }}
+          />
+
+          {TABS.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => onTabChange(tab.id)}
+                className="pill-tab-btn relative z-10 flex flex-col items-center justify-center gap-[3px] min-h-[48px] h-full rounded-full select-none focus-visible:outline-2 focus-visible:outline-offset-0"
+                style={{
+                  color: isActive ? 'var(--brand)' : 'var(--pill-tab-inactive)',
+                }}
               >
-                {tab.label}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </nav>
+                <Icon
+                  className="w-6 h-6 shrink-0"
+                  strokeWidth={isActive ? 2.2 : 1.75}
+                  fill={isActive && tab.id === 'ratings' ? 'currentColor' : 'none'}
+                />
+                <span
+                  className={`text-[11px] leading-none tracking-[0.01em] ${
+                    isActive ? 'font-bold' : 'font-medium'
+                  }`}
+                >
+                  {tab.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
   );
 };

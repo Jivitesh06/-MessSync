@@ -24,7 +24,7 @@ export const Toast: React.FC<ToastProps> = ({ message, onDismiss, durationMs = 2
     <div
       role="status"
       aria-live="polite"
-      className="fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] z-[110] flex justify-center px-4 pointer-events-none"
+      className="fixed inset-x-0 bottom-[calc(96px+env(safe-area-inset-bottom,0px))] z-[110] flex justify-center px-4 pointer-events-none"
     >
       <div
         className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full shadow-[var(--shadow-card)] border text-meta font-semibold ios-fade-in"
