@@ -506,7 +506,7 @@ export const OFFICIAL_CHITKARA_RECURRING_DAYS: Record<DayOfWeek, RecurringMenuMe
         { name: 'Saboot Moong', itemType: 'regular', category: 'Main', isVegetarian: true },
         { name: 'Paneer', itemType: 'regular', category: 'Main', isVegetarian: true },
         {
-          name: 'Egg Curry (2 Pcs) / Paneer Bhurji',
+          name: 'Egg Curry (2 Pcs) / Paneer Bhurji (Once a Month)',
           itemType: 'alternative',
           alternativeGroup: 'sun-dinner-alt-1',
           options: [
@@ -519,16 +519,18 @@ export const OFFICIAL_CHITKARA_RECURRING_DAYS: Record<DayOfWeek, RecurringMenuMe
               id: 'sun-dinner-alt-1-opt-2',
               name: 'Paneer Bhurji',
               isVegetarian: true,
+              servingCondition: 'Once a month',
             },
           ],
           servingCondition: 'Alternate weeks · Subject to availability',
           category: 'Main',
           isVegetarian: false,
+          isSpecial: true,
           isAlternative: true,
-          servingNote: 'Served according to availability on alternate weeks',
+          servingNote: 'Alternate week item; Paneer Bhurji is served once a month',
           needsReview: true,
           reviewNote:
-            'Verify printed punctuation: confirm whether "Paneer" is served separately alongside the Egg Curry / Paneer Bhurji alternative group.',
+            'Verify printed punctuation: confirm whether "Paneer" is served separately alongside the Egg Curry / Paneer Bhurji (Once a Month) alternative group.',
         },
         { name: 'Salad', itemType: 'regular', category: 'Salad', isVegetarian: true },
         { name: 'Rice', itemType: 'regular', category: 'Rice', isVegetarian: true },
@@ -670,7 +672,7 @@ export function extractRecurringDaysFromWeekMenu(
  */
 export function buildOfficialRecurringTemplate(
   publishedBy: string,
-  version: number = 5,
+  version: number = 6,
   publishedAt: string = new Date().toISOString(),
   effectiveFrom: string = OFFICIAL_MENU_EFFECTIVE_FROM
 ): RecurringMenuTemplate {
@@ -694,6 +696,6 @@ export function buildWeekMenuForDate(
   mondayDateStr: string,
   scheduleOrTimings: DynamicMealScheduleConfig | MealTimingsConfig = DEFAULT_SCHEDULE_CONFIG
 ): WeekMenu {
-  const template = buildOfficialRecurringTemplate('mess-committee@chitkara-import', 5);
+  const template = buildOfficialRecurringTemplate('mess-committee@chitkara-import', 6);
   return materializeWeekFromRecurringTemplate(template, mondayDateStr, scheduleOrTimings);
 }
