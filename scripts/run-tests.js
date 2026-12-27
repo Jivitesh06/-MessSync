@@ -135,19 +135,21 @@ test('Scenario 1B: Updated dishes, 3-option Thu breakfast, and flagged ambiguiti
     tpl.Saturday.find((m) => m.slotId === 'dinner').dishes.some((d) => d.name === 'Matar Aloo (Gravy)')
   );
 
-  // Sunday Dinner -> Saboot Moong + Paneer + flagged Egg Curry / Egg Bhurji (Once a Month)
+  // Sunday Dinner -> Saboot Moong + Paneer + flagged Egg Curry (2 Pcs) / Paneer Bhurji
   const sunDinner = tpl.Sunday.find((m) => m.slotId === 'dinner').dishes;
   assert.ok(sunDinner.some((d) => d.name === 'Saboot Moong'));
   assert.ok(sunDinner.some((d) => d.name === 'Paneer' && d.isVegetarian === true));
-  const eggAlt = sunDinner.find((d) => d.itemType === 'alternative');
-  assert.ok(eggAlt);
-  assert.strictEqual(eggAlt.isVegetarian, false, 'Egg alternative must be non-vegetarian');
-  assert.strictEqual(eggAlt.needsReview, true, 'Sunday dinner grouping ambiguity must be flagged');
+  const sunAlt = sunDinner.find((d) => d.itemType === 'alternative');
+  assert.ok(sunAlt);
+  assert.strictEqual(sunAlt.name, 'Egg Curry (2 Pcs) / Paneer Bhurji');
+  assert.strictEqual(sunAlt.needsReview, true, 'Sunday dinner grouping ambiguity must be flagged');
   assert.deepStrictEqual(
-    eggAlt.options.map((o) => o.name),
-    ['Egg Curry (2 Pcs)', 'Egg Bhurji']
+    sunAlt.options.map((o) => o.name),
+    ['Egg Curry (2 Pcs)', 'Paneer Bhurji']
   );
-  assert.strictEqual(eggAlt.options[1].servingCondition, 'Once a month');
+  assert.strictEqual(sunAlt.options[0].isVegetarian, false, 'Egg Curry must be non-vegetarian');
+  assert.strictEqual(sunAlt.options[1].isVegetarian, true, 'Paneer Bhurji must be vegetarian');
+  assert.strictEqual(sunAlt.options[1].servingCondition, undefined, 'Paneer Bhurji has no once-a-month restriction');
 });
 
 // Scenario 2: Weekday vs Weekend dynamic timing resolution
@@ -364,7 +366,7 @@ test('Scenario 6: Editing a rating recalculates average without increasing total
 
 // Scenario 7: Recurring template vegetarian/non-veg integrity
 test('Scenario 7: All veg dishes marked vegetarian; Sunday egg dish marked non-veg', () => {
-  const tpl = buildOfficialRecurringTemplate('tester', 4);
+  const tpl = buildOfficialRecurringTemplate('tester', 5);
   let nonVegCount = 0;
   DAY_NAMES.forEach((day) => {
     tpl.days[day].forEach((meal) => {

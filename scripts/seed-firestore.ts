@@ -137,9 +137,9 @@ async function seedFirestore() {
   }
   console.log('   OK: /appConfig/mealTimings updated (weekday + weekendAndHoliday + holidays + dateOverrides)');
 
-  // 2. Publish recurring menu template v4 at /appConfig/recurringMenu
-  console.log('2) Publishing /appConfig/recurringMenu (v4)...');
-  const version = 4;
+  // 2. Publish recurring menu template v5 at /appConfig/recurringMenu
+  console.log('2) Publishing /appConfig/recurringMenu (v5)...');
+  const version = 5;
   const recurringTemplate = buildOfficialRecurringTemplate(
     publisher,
     version,
@@ -154,9 +154,9 @@ async function seedFirestore() {
   if (!recRes.ok) {
     throw new Error(`Failed to publish recurringMenu: ${recRes.status} ${await recRes.text()}`);
   }
-  console.log('   OK: /appConfig/recurringMenu published (v4, effectiveFrom:', OFFICIAL_MENU_EFFECTIVE_FROM, ')');
+  console.log('   OK: /appConfig/recurringMenu published (v5, effectiveFrom:', OFFICIAL_MENU_EFFECTIVE_FROM, ')');
 
-  // 3. Save version snapshot at /menuVersions/recurringMenu-v4 (preserves v2, v3, and week-2026-10-12-v1 untouched!)
+  // 3. Save version snapshot at /menuVersions/recurringMenu-v5 (preserves v2, v3, v4, and week-2026-10-12-v1 untouched!)
   console.log(`3) Recording /menuVersions/recurringMenu-v${version}...`);
   const materializedSample = materializeWeekFromRecurringTemplate(
     recurringTemplate,
@@ -170,7 +170,7 @@ async function seedFirestore() {
     publishedAt: nowIso,
     publishedBy: publisher,
     data: materializedSample,
-    changeSummary: `Dec 2026 official menu update: 28 meals, ${altGroupCount} alternative groups (incl. 3-option Thu breakfast), dynamic weekday vs weekend/holiday timings. ${reviewFlagCount} ambiguous groupings flagged for admin verification.`,
+    changeSummary: `Corrected Sunday Dinner alternative from "Egg Bhurji (Once a Month)" to "Paneer Bhurji" (vegetarian, no monthly restriction).`,
   };
   const verRes = await fetch(`${baseUrl}/menuVersions/recurringMenu-v${version}`, {
     method: 'PATCH',
@@ -183,14 +183,14 @@ async function seedFirestore() {
   console.log(`   OK: /menuVersions/recurringMenu-v${version} saved`);
 
   // 4. Write deterministic immutable audit log entry
-  const auditId = 'migration-dec2026-official-menu-v4';
+  const auditId = 'fix-sunday-dinner-paneer-bhurji-v5';
   console.log(`4) Recording audit log /auditLogs/${auditId}...`);
   const auditPayload = {
     action: 'publish_recurring_menu',
     performedBy: publisher,
     timestamp: nowIso,
     targetId: 'appConfig/recurringMenu',
-    details: `Published Dec 2026 official Chitkara menu (v${version}, effectiveFrom ${OFFICIAL_MENU_EFFECTIVE_FROM}): 28 meals, ${altGroupCount} alternative groups, 5 official notes, and dynamic weekday/weekendAndHoliday timings in appConfig/mealTimings. Flagged ${reviewFlagCount} printed punctuation ambiguities (Tue breakfast, Sun dinner) for admin review. Existing ratings (11 docs) and historical menu versions preserved untouched.`,
+    details: `Corrected Sunday Dinner alternative option from "Egg Bhurji (Once a Month)" to "Paneer Bhurji" (isVegetarian: true, no monthly condition). Published recurring menu v${version}. Existing ratings and historical menu versions preserved untouched.`,
   };
   const auditRes = await fetch(`${baseUrl}/auditLogs/${auditId}`, {
     method: 'PATCH',

@@ -127,7 +127,7 @@ runCheck('Security 11: Service worker enables skipWaiting, clientsClaim, and cle
 runCheck('Security 12: Offline menu cache persists published menus only', () => {
   const idbSrc = fs.readFileSync('src/services/idbStorage.ts', 'utf8');
   assert.ok(idbSrc.includes('if (!week || !week.isPublished) return;'));
-  assert.ok(idbSrc.includes('DB_VERSION = 3'));
+  assert.ok(idbSrc.includes('DB_VERSION = 4'));
 });
 
 runCheck('Security 13: Firestore rules guard null resource on rating get and separate list rule', () => {

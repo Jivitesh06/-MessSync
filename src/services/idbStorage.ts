@@ -39,8 +39,8 @@ interface MessSyncDB extends DBSchema {
 }
 
 const DB_NAME = 'messsync_offline_db';
-// Bumped to v3 to purge pre-update weekly menu while strictly preserving user ratings, pending queue, and identity.
-const DB_VERSION = 3;
+// Bumped to v4 to purge stale Sunday Dinner Egg Bhurji copy while preserving user ratings, pending queue, and identity.
+const DB_VERSION = 4;
 
 let dbPromise: Promise<IDBPDatabase<MessSyncDB>> | null = null;
 
@@ -50,7 +50,7 @@ function getDB() {
       upgrade(db, oldVersion, _newVersion, transaction) {
         if (!db.objectStoreNames.contains('menus')) {
           db.createObjectStore('menus', { keyPath: 'week.id' });
-        } else if (oldVersion < 3) {
+        } else if (oldVersion < 4) {
           transaction.objectStore('menus').clear();
         }
         if (!db.objectStoreNames.contains('aggregates')) {
@@ -66,7 +66,7 @@ function getDB() {
         }
         if (!db.objectStoreNames.contains('meta')) {
           db.createObjectStore('meta');
-        } else if (oldVersion < 3) {
+        } else if (oldVersion < 4) {
           transaction.objectStore('meta').delete('recurring_menu_template');
         }
       },
