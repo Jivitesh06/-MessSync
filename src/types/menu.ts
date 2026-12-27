@@ -82,6 +82,8 @@ export interface RecurringMenuDish {
   isSpecial?: boolean;
   isAlternative?: boolean;
   servingNote?: string;
+  needsReview?: boolean;
+  reviewNote?: string;
 }
 
 export interface RecurringMenuMeal {
@@ -95,6 +97,7 @@ export interface RecurringMenuTemplate {
   version: number;
   isPublished: boolean;
   source: string;
+  effectiveFrom?: string; // Actual activation date (YYYY-MM-DD, IST)
   publishedAt: string;
   publishedBy: string;
   guidelines: string[];

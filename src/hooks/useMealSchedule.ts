@@ -1,6 +1,8 @@
 import { useState, useEffect, useMemo } from 'react';
 import { MealOccurrence, WeekMenu } from '@/types/menu';
+import { DynamicMealScheduleConfig } from '@/config/mealTimings';
 import {
+  addDaysISO,
   formatISODate,
   getNowInIST,
   getSmartCurrentMeal,
@@ -54,7 +56,8 @@ export function useISTClock(): Date {
 export function selectMealSchedule(
   todayMeals: MealOccurrence[],
   tomorrowMeals: MealOccurrence[] | undefined,
-  now: Date
+  now: Date,
+  scheduleConfig?: DynamicMealScheduleConfig
 ): Omit<MealScheduleResult, 'now' | 'todayStr'> {
   if (!todayMeals || todayMeals.length === 0) {
     return { primaryMeal: null, isTomorrow: false, upcomingMeals: [] };
@@ -66,7 +69,8 @@ export function selectMealSchedule(
   const { meal: primaryMeal, isTomorrow } = getSmartCurrentMeal(
     sortedToday,
     tomorrowMeals,
-    now
+    now,
+    scheduleConfig
   );
 
   if (!primaryMeal) {
@@ -121,16 +125,9 @@ export function useMealSchedule(
       return { now, todayStr, primaryMeal: null, isTomorrow: false, upcomingMeals: [] };
     }
 
-    const allDates = Object.keys(weekMenu.days).sort();
+    const tomorrowStr = addDaysISO(todayStr, 1);
     const todayMeals = weekMenu.days[todayStr] || [];
-    const todayIdx = allDates.indexOf(todayStr);
-    const tomorrowStr =
-      todayIdx !== -1 && todayIdx + 1 < allDates.length
-        ? allDates[todayIdx + 1]
-        : undefined;
-    const tomorrowMeals = tomorrowStr
-      ? weekMenu.days[tomorrowStr]
-      : tomorrowMealsOverride;
+    const tomorrowMeals = weekMenu.days[tomorrowStr] || tomorrowMealsOverride;
 
     const pool = todayMeals.length > 0 ? todayMeals : Object.values(weekMenu.days)[0] || [];
     const schedule = selectMealSchedule(pool, tomorrowMeals, now);

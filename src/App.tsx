@@ -3,10 +3,10 @@ import { WeekMenu, MealOccurrence } from '@/types/menu';
 import { RatingAggregate } from '@/types/rating';
 import { menuService } from '@/services/menuService';
 import { ratingService } from '@/services/ratingService';
-import { mealTimingService, normalizeWeekMenuTimings } from '@/services/mealTimingService';
+import { mealTimingService, normalizeMealTimings, normalizeWeekMenuTimings } from '@/services/mealTimingService';
 import { syncService, useSyncStatus } from '@/services/syncService';
 import { authService } from '@/services/authService';
-import { getTodayIST, getNowInIST, getSmartCurrentMeal, isMealEligibleToRate } from '@/utils/dateUtils';
+import { addDaysISO, getTodayIST, getNowInIST, getSmartCurrentMeal, isMealEligibleToRate } from '@/utils/dateUtils';
 import { CalendarX2, WifiOff, RefreshCw } from 'lucide-react';
 
 import { BottomNav, NavTab } from '@/components/common/BottomNav';
@@ -84,10 +84,29 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    return mealTimingService.subscribeToTimings((timings) => {
-      setWeekMenu((prev) => (prev ? normalizeWeekMenuTimings(prev, timings) : prev));
+    return mealTimingService.subscribeToSchedule((schedule) => {
+      setWeekMenu((prev) => (prev ? normalizeWeekMenuTimings(prev, schedule) : prev));
+      setNextMondayMeals((prev) =>
+        prev ? prev.map((m) => normalizeMealTimings(m, schedule)) : prev
+      );
     });
   }, []);
+
+  // Automatically keep targetDate synced across midnight IST rollover when viewing Today
+  useEffect(() => {
+    const checkRollover = () => {
+      const currentToday = getTodayIST();
+      setTargetDate((prev) => (activeTab === 'home' && prev < currentToday ? currentToday : prev));
+    };
+    const timer = setInterval(checkRollover, 30000);
+    window.addEventListener('focus', checkRollover);
+    document.addEventListener('visibilitychange', checkRollover);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', checkRollover);
+      document.removeEventListener('visibilitychange', checkRollover);
+    };
+  }, [activeTab]);
 
   useEffect(() => {
     let isMounted = true;
@@ -108,10 +127,7 @@ export const App: React.FC = () => {
     });
 
     const todayStr = getTodayIST();
-    const d = new Date(todayStr + 'T12:00:00Z');
-    const tomorrow = new Date(d);
-    tomorrow.setUTCDate(d.getUTCDate() + 1);
-    const tomorrowStr = tomorrow.toISOString().split('T')[0];
+    const tomorrowStr = addDaysISO(todayStr, 1);
 
     menuService.getWeekMenu(tomorrowStr).then((tomorrowWeek) => {
       if (isMounted && tomorrowWeek?.days?.[tomorrowStr]) {
@@ -156,7 +172,12 @@ export const App: React.FC = () => {
     const todayStr = getTodayIST();
     const todayMeals = weekMenu?.days?.[todayStr] || [];
     if (todayMeals.length > 0) {
-      const { meal } = getSmartCurrentMeal(todayMeals, nextMondayMeals, now);
+      const { meal } = getSmartCurrentMeal(
+        todayMeals,
+        nextMondayMeals,
+        now,
+        mealTimingService.getCurrentSchedule()
+      );
       if (meal && isMealEligibleToRate(meal, now).eligible) {
         setQuickRateMeal(meal);
         return;

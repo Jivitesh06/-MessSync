@@ -1,24 +1,29 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Clock,
   CheckCircle2,
   AlertCircle,
   RotateCcw,
   Save,
-  ShieldCheck,
-  Info,
-  Sparkles,
+  CalendarPlus,
+  Trash2,
+  Plus,
+  Calendar,
+  Clock,
 } from 'lucide-react';
 import {
-  MealTimingsConfig,
-  DEFAULT_CHITKARA_TIMINGS,
-  validateMealTiming,
+  DEFAULT_SCHEDULE_CONFIG,
+  DynamicMealScheduleConfig,
+  MEAL_SLOT_NAMES,
+  MEAL_SLOT_ORDER,
+  MealSlotKey,
+  cloneScheduleConfig,
+  isValidISODate,
+  validateScheduleConfig,
 } from '@/config/mealTimings';
-import { mealTimingService } from '@/services/mealTimingService';
-import { formatTime12h } from '@/utils/dateUtils';
+import { mealTimingService, normalizeWeekMenuTimings } from '@/services/mealTimingService';
+import { formatFriendlyDate, formatTime12h } from '@/utils/dateUtils';
 import { authService } from '@/services/authService';
 import { WeekMenu } from '@/types/menu';
-import { menuService } from '@/services/menuService';
 
 interface MealTimingsConfigViewProps {
   currentWeekMenu?: WeekMenu;
@@ -29,8 +34,15 @@ export const MealTimingsConfigView: React.FC<MealTimingsConfigViewProps> = ({
   currentWeekMenu,
   onMenuUpdated,
 }) => {
-  const [timings, setTimings] = useState<MealTimingsConfig>(mealTimingService.getCurrentTimings());
-  const [applyToCurrentWeek, setApplyToCurrentWeek] = useState<boolean>(true);
+  const [schedule, setSchedule] = useState<DynamicMealScheduleConfig>(() =>
+    mealTimingService.getCurrentSchedule()
+  );
+  const [newHolidayDate, setNewHolidayDate] = useState<string>('');
+  const [overrideDate, setOverrideDate] = useState<string>('');
+  const [overrideLabel, setOverrideLabel] = useState<string>('');
+  const [overrideSlot, setOverrideSlot] = useState<MealSlotKey>('breakfast');
+  const [overrideStart, setOverrideStart] = useState<string>('08:00');
+  const [overrideEnd, setOverrideEnd] = useState<string>('09:30');
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -39,324 +51,411 @@ export const MealTimingsConfigView: React.FC<MealTimingsConfigViewProps> = ({
   const adminEmail = currentUser?.email || '';
 
   useEffect(() => {
-    mealTimingService.getTimings().then((loaded) => {
-      setTimings(loaded);
+    mealTimingService.getSchedule().then((loaded) => {
+      setSchedule(loaded);
     });
   }, []);
 
-  const handleTimeChange = (
-    slotId: 'breakfast' | 'lunch' | 'snacks' | 'dinner',
-    field: 'startTime' | 'endTime',
-    value: string
-  ) => {
+  const clearNotes = () => {
     setErrorMessage(null);
     setSuccessMessage(null);
-    setTimings((prev) => ({
+  };
+
+  const handleProfileTimeChange = (
+    profile: 'weekday' | 'weekendAndHoliday',
+    slot: MealSlotKey,
+    field: 'start' | 'end',
+    value: string
+  ) => {
+    clearNotes();
+    setSchedule((prev) => ({
       ...prev,
-      [slotId]: {
-        ...prev[slotId],
-        [field]: value,
+      [profile]: {
+        ...prev[profile],
+        [slot]: {
+          ...prev[profile][slot],
+          [field]: value,
+        },
       },
     }));
+  };
+
+  const handleAddHoliday = () => {
+    clearNotes();
+    const d = newHolidayDate.trim();
+    if (!isValidISODate(d)) {
+      setErrorMessage('Select a valid university holiday date (YYYY-MM-DD).');
+      return;
+    }
+    if (schedule.holidays.includes(d)) {
+      setErrorMessage(`${formatFriendlyDate(d)} is already listed as a holiday.`);
+      return;
+    }
+    setSchedule((prev) => ({
+      ...prev,
+      holidays: [...prev.holidays, d].sort(),
+    }));
+    setNewHolidayDate('');
+  };
+
+  const handleRemoveHoliday = (dateStr: string) => {
+    clearNotes();
+    setSchedule((prev) => ({
+      ...prev,
+      holidays: prev.holidays.filter((d) => d !== dateStr),
+    }));
+  };
+
+  const handleAddOverride = () => {
+    clearNotes();
+    const d = overrideDate.trim();
+    if (!isValidISODate(d)) {
+      setErrorMessage('Select a valid date for the timing override.');
+      return;
+    }
+    if (overrideStart >= overrideEnd) {
+      setErrorMessage('Override start time must be strictly before end time.');
+      return;
+    }
+    setSchedule((prev) => {
+      const existing = prev.dateOverrides[d] || {};
+      return {
+        ...prev,
+        dateOverrides: {
+          ...prev.dateOverrides,
+          [d]: {
+            ...existing,
+            ...(overrideLabel.trim() ? { label: overrideLabel.trim() } : {}),
+            [overrideSlot]: { start: overrideStart, end: overrideEnd },
+          },
+        },
+      };
+    });
+    setSuccessMessage(
+      `Added ${MEAL_SLOT_NAMES[overrideSlot]} override for ${formatFriendlyDate(d)}. Click "Save & Publish Schedule" to apply.`
+    );
+  };
+
+  const handleRemoveOverride = (dateStr: string) => {
+    clearNotes();
+    setSchedule((prev) => {
+      const next = { ...prev.dateOverrides };
+      delete next[dateStr];
+      return { ...prev, dateOverrides: next };
+    });
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSaving(true);
-    setErrorMessage(null);
-    setSuccessMessage(null);
+    clearNotes();
 
-    // 1. Validate
-    const slots: ('breakfast' | 'lunch' | 'snacks' | 'dinner')[] = [
-      'breakfast',
-      'lunch',
-      'snacks',
-      'dinner',
-    ];
-    for (const slot of slots) {
-      const check = validateMealTiming(timings[slot]);
-      if (!check.valid) {
-        setIsSaving(false);
-        setErrorMessage(check.error || 'Invalid timing values');
-        return;
-      }
+    const check = validateScheduleConfig(schedule);
+    if (!check.valid) {
+      setIsSaving(false);
+      setErrorMessage(check.error || 'Invalid schedule values.');
+      return;
     }
 
     try {
-      // 2. Persist timings to Firestore appConfig and local caches
-      const res = await mealTimingService.updateTimings(timings, adminEmail);
+      const res = await mealTimingService.updateSchedule(schedule, adminEmail);
       if (!res.success) {
-        throw new Error(res.error || 'Failed to save timings');
+        throw new Error(res.error || 'Failed to save schedule.');
       }
 
-      // 3. Optionally update existing meals in active week menu so student views update immediately
-      if (applyToCurrentWeek && currentWeekMenu) {
-        const updatedDays = { ...currentWeekMenu.days };
-        let modifiedCount = 0;
-
-        Object.keys(updatedDays).forEach((dateStr) => {
-          updatedDays[dateStr] = updatedDays[dateStr].map((meal) => {
-            const slotTiming = timings[meal.slotId as 'breakfast' | 'lunch' | 'snacks' | 'dinner'];
-            if (slotTiming) {
-              modifiedCount++;
-              return {
-                ...meal,
-                startTime: slotTiming.startTime,
-                endTime: slotTiming.endTime,
-                updatedAt: new Date().toISOString(),
-              };
-            }
-            return meal;
-          });
-        });
-
-        const updatedMenu: WeekMenu = {
-          ...currentWeekMenu,
-          days: updatedDays,
-        };
-
-        await menuService.publishWeekMenu(
-          updatedMenu,
-          adminEmail,
-          'Updated mess service window timings across schedule'
-        );
-        onMenuUpdated?.(updatedMenu);
+      if (currentWeekMenu) {
+        onMenuUpdated?.(normalizeWeekMenuTimings(currentWeekMenu, schedule));
       }
 
-      setSuccessMessage('Official mess timings saved to Firestore and synchronized with student app.');
-      setIsSaving(false);
+      setSuccessMessage(
+        'Dynamic meal schedule saved to Firestore and synchronized across all student devices.'
+      );
     } catch (err: any) {
-      console.error(err);
-      setErrorMessage(err.message || 'Error updating timings');
+      setErrorMessage(err?.message || 'Error saving schedule.');
+    } finally {
       setIsSaving(false);
     }
   };
 
-  const handleReset = async () => {
-    setErrorMessage(null);
-    setSuccessMessage(null);
-    setTimings(DEFAULT_CHITKARA_TIMINGS);
-    setSuccessMessage('Reset to official Chitkara timings (Breakfast 07:30–08:50, Lunch 12:00–14:30, Snacks 16:15–17:00, Dinner 19:30–20:50). Click "Save & Publish Timings" to publish.');
+  const handleReset = () => {
+    clearNotes();
+    setSchedule(cloneScheduleConfig(DEFAULT_SCHEDULE_CONFIG));
+    setSuccessMessage(
+      'Reset to official weekday & weekend defaults. Click "Save & Publish Schedule" to publish.'
+    );
   };
 
-  return (
-    <div className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/90 shadow-subtle space-y-6">
-      {/* Header */}
+  const renderProfileGrid = (
+    profile: 'weekday' | 'weekendAndHoliday',
+    title: string,
+    subtitle: string
+  ) => (
+    <div className="space-y-3">
       <div>
-        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-chitkara">
-          <span>Campus Operations & Schedule</span>
+        <h3 className="text-[15px] font-bold text-[var(--text-primary)]">{title}</h3>
+        <p className="text-[12px] text-[var(--text-secondary)]">{subtitle}</p>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        {MEAL_SLOT_ORDER.map((slot) => {
+          const win = schedule[profile][slot];
+          return (
+            <div
+              key={`${profile}-${slot}`}
+              className="p-4 rounded-[16px] border border-[var(--separator)] bg-[var(--surface-secondary)] space-y-2.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-[14px] text-[var(--text-primary)]">
+                  {MEAL_SLOT_NAMES[slot]}
+                </span>
+                <span className="text-[12px] font-semibold text-[var(--accent)] tabular-nums">
+                  {formatTime12h(win.start)} – {formatTime12h(win.end)}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="text-[11px] font-semibold text-[var(--text-secondary)] uppercase block mb-1">
+                    Start
+                  </label>
+                  <input
+                    type="time"
+                    value={win.start}
+                    onChange={(e) => handleProfileTimeChange(profile, slot, 'start', e.target.value)}
+                    required
+                    className="w-full min-h-[44px] px-3 py-2 rounded-[10px] border border-[var(--separator)] text-[14px] font-medium text-[var(--text-primary)] bg-[var(--surface-primary)] focus:outline-hidden focus:border-[var(--accent)]"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-semibold text-[var(--text-secondary)] uppercase block mb-1">
+                    End
+                  </label>
+                  <input
+                    type="time"
+                    value={win.end}
+                    onChange={(e) => handleProfileTimeChange(profile, slot, 'end', e.target.value)}
+                    required
+                    className="w-full min-h-[44px] px-3 py-2 rounded-[10px] border border-[var(--separator)] text-[14px] font-medium text-[var(--text-primary)] bg-[var(--surface-primary)] focus:outline-hidden focus:border-[var(--accent)]"
+                  />
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+  const overrideEntries = Object.entries(schedule.dateOverrides).sort(([a], [b]) =>
+    a.localeCompare(b)
+  );
+
+  return (
+    <div className="bg-[var(--surface-primary)] rounded-[20px] p-5 sm:p-6 border border-[var(--separator)] shadow-[var(--shadow-card)] space-y-6">
+      <div>
+        <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[var(--accent)]">
+          <Clock className="w-3.5 h-3.5" />
+          <span>Dynamic Day-Based Scheduling (IST)</span>
         </div>
-        <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-0.5">
-          Official Mess Service Timings
+        <h2 className="text-xl sm:text-2xl font-extrabold text-[var(--text-primary)] tracking-tight mt-1">
+          Meal Timings &amp; Holidays
         </h2>
-        <p className="text-xs sm:text-sm text-slate-500 mt-1">
-          Configure active dining hall service windows in <strong>Asia/Kolkata (IST)</strong>. Changes automatically update student meal cards, countdown timers, and "Serving Now" status labels.
+        <p className="text-[13px] text-[var(--text-secondary)] mt-1">
+          Priority: Date Override → University Holiday → Weekend (Sat/Sun) → Regular Weekday. All times use <strong>Asia/Kolkata</strong>.
         </p>
       </div>
 
-      {/* Official Timings Summary Banner */}
-      <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-        <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
-          <ShieldCheck className="w-4 h-4 text-emerald-600" />
-          <span>Active Chitkara Official Service Schedule (IST)</span>
-        </div>
-        <p className="text-xs text-slate-600 leading-relaxed">
-          The verified university dining hall schedule serves Breakfast (7:30 AM–8:50 AM), Lunch (12:00 PM–2:30 PM), Evening Tea &amp; Snacks (4:15 PM–5:00 PM), and Dinner (7:30 PM–8:50 PM).
-        </p>
-      </div>
-
-      {/* Alerts */}
       {successMessage && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+        <div
+          role="status"
+          className="p-3.5 rounded-[14px] bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-[13px] font-medium flex items-center gap-2"
+        >
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{successMessage}</span>
         </div>
       )}
 
       {errorMessage && (
-        <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs font-semibold flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+        <div
+          role="alert"
+          className="p-3.5 rounded-[14px] bg-red-500/10 border border-red-500/25 text-[var(--accent)] text-[13px] font-medium flex items-center gap-2"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{errorMessage}</span>
         </div>
       )}
 
-      {/* Timings Edit Form */}
-      <form onSubmit={handleSave} className="space-y-4">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {/* Breakfast */}
-          <div className="p-4 rounded-xl border border-slate-200 bg-white space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="font-extrabold text-sm text-slate-900">Breakfast</span>
-              <span className="text-xs font-bold text-chitkara">
-                {formatTime12h(timings.breakfast.startTime)} – {formatTime12h(timings.breakfast.endTime)}
-              </span>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-[11px] font-bold text-slate-500 uppercase block mb-1">
-                  Start (24h)
-                </label>
-                <input
-                  type="time"
-                  value={timings.breakfast.startTime}
-                  onChange={(e) => handleTimeChange('breakfast', 'startTime', e.target.value)}
-                  required
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-semibold text-slate-800 bg-slate-50 focus:bg-white focus:outline-hidden focus:border-chitkara"
-                />
-              </div>
-              <div>
-                <label className="text-[11px] font-bold text-slate-500 uppercase block mb-1">
-                  End (24h)
-                </label>
-                <input
-                  type="time"
-                  value={timings.breakfast.endTime}
-                  onChange={(e) => handleTimeChange('breakfast', 'endTime', e.target.value)}
-                  required
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-semibold text-slate-800 bg-slate-50 focus:bg-white focus:outline-hidden focus:border-chitkara"
-                />
-              </div>
-            </div>
-            <span className="text-[11px] text-slate-400 block">
-              Official: 7:30 AM to 8:50 AM
-            </span>
+      <form onSubmit={handleSave} className="space-y-7">
+        {renderProfileGrid(
+          'weekday',
+          'Regular Weekday Schedule',
+          'Monday through Friday, excluding declared university holidays.'
+        )}
+
+        <div className="h-px bg-[var(--separator)]" />
+
+        {renderProfileGrid(
+          'weekendAndHoliday',
+          'Weekend & Holiday Schedule',
+          'Saturday, Sunday, and any university-declared holiday listed below.'
+        )}
+
+        <div className="h-px bg-[var(--separator)]" />
+
+        {/* University Holidays */}
+        <div className="space-y-3">
+          <div>
+            <h3 className="text-[15px] font-bold text-[var(--text-primary)] flex items-center gap-1.5">
+              <Calendar className="w-4 h-4 text-[var(--accent)]" />
+              <span>University-Declared Holidays</span>
+            </h3>
+            <p className="text-[12px] text-[var(--text-secondary)]">
+              Add official university holidays manually. Declared dates automatically switch to Weekend &amp; Holiday timings.
+            </p>
           </div>
 
-          {/* Lunch */}
-          <div className="p-4 rounded-xl border border-slate-200 bg-white space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="font-extrabold text-sm text-slate-900">Lunch</span>
-              <span className="text-xs font-bold text-chitkara">
-                {formatTime12h(timings.lunch.startTime)} – {formatTime12h(timings.lunch.endTime)}
-              </span>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-[11px] font-bold text-slate-500 uppercase block mb-1">
-                  Start (24h)
-                </label>
-                <input
-                  type="time"
-                  value={timings.lunch.startTime}
-                  onChange={(e) => handleTimeChange('lunch', 'startTime', e.target.value)}
-                  required
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-semibold text-slate-800 bg-slate-50 focus:bg-white focus:outline-hidden focus:border-chitkara"
-                />
-              </div>
-              <div>
-                <label className="text-[11px] font-bold text-slate-500 uppercase block mb-1">
-                  End (24h)
-                </label>
-                <input
-                  type="time"
-                  value={timings.lunch.endTime}
-                  onChange={(e) => handleTimeChange('lunch', 'endTime', e.target.value)}
-                  required
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-semibold text-slate-800 bg-slate-50 focus:bg-white focus:outline-hidden focus:border-chitkara"
-                />
-              </div>
-            </div>
-            <span className="text-[11px] text-slate-400 block">
-              Official: 12:00 PM to 2:30 PM
-            </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="date"
+              value={newHolidayDate}
+              onChange={(e) => setNewHolidayDate(e.target.value)}
+              aria-label="Select holiday date"
+              className="min-h-[44px] px-3 py-2 rounded-[10px] border border-[var(--separator)] bg-[var(--surface-secondary)] text-[14px] text-[var(--text-primary)]"
+            />
+            <button
+              type="button"
+              onClick={handleAddHoliday}
+              className="min-h-[44px] px-4 rounded-[10px] bg-[var(--surface-secondary)] hover:opacity-85 border border-[var(--separator)] text-[13px] font-semibold text-[var(--text-primary)] inline-flex items-center gap-1.5 ios-press"
+            >
+              <CalendarPlus className="w-4 h-4 text-[var(--accent)]" />
+              <span>Add Holiday</span>
+            </button>
           </div>
 
-          {/* Evening Tea & Snacks (Highlight configurable) */}
-          <div className="p-4 rounded-xl border-2 border-amber-300 bg-amber-50/30 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5">
-                <span className="font-extrabold text-sm text-slate-900">Evening Tea & Snacks</span>
-                <span className="text-[10px] font-black uppercase tracking-wider bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded">
-                  Configurable
+          {schedule.holidays.length === 0 ? (
+            <p className="text-[12px] text-[var(--text-secondary)]">
+              No university holidays declared yet.
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {schedule.holidays.map((d) => (
+                <span
+                  key={d}
+                  className="inline-flex items-center gap-2 pl-3 pr-1.5 py-1.5 rounded-full bg-[var(--surface-secondary)] border border-[var(--separator)] text-[12px] font-medium text-[var(--text-primary)]"
+                >
+                  <span>
+                    {formatFriendlyDate(d)} ({d})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveHoliday(d)}
+                    aria-label={`Remove holiday ${d}`}
+                    className="w-7 h-7 rounded-full hover:bg-red-500/15 text-[var(--text-secondary)] hover:text-[var(--accent)] flex items-center justify-center"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
                 </span>
-              </div>
-              <span className="text-xs font-bold text-amber-900">
-                {formatTime12h(timings.snacks.startTime)} – {formatTime12h(timings.snacks.endTime)}
-              </span>
+              ))}
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-[11px] font-bold text-slate-500 uppercase block mb-1">
-                  Start (24h)
-                </label>
-                <input
-                  type="time"
-                  value={timings.snacks.startTime}
-                  onChange={(e) => handleTimeChange('snacks', 'startTime', e.target.value)}
-                  required
-                  className="w-full px-3 py-2 rounded-lg border border-amber-300 text-sm font-semibold text-slate-800 bg-white focus:outline-hidden focus:border-chitkara"
-                />
-              </div>
-              <div>
-                <label className="text-[11px] font-bold text-slate-500 uppercase block mb-1">
-                  End (24h)
-                </label>
-                <input
-                  type="time"
-                  value={timings.snacks.endTime}
-                  onChange={(e) => handleTimeChange('snacks', 'endTime', e.target.value)}
-                  required
-                  className="w-full px-3 py-2 rounded-lg border border-amber-300 text-sm font-semibold text-slate-800 bg-white focus:outline-hidden focus:border-chitkara"
-                />
-              </div>
-            </div>
-            <span className="text-[11px] text-amber-800 font-medium block">
-              Official: 4:15 PM to 5:00 PM
-            </span>
-          </div>
-
-          {/* Dinner */}
-          <div className="p-4 rounded-xl border border-slate-200 bg-white space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="font-extrabold text-sm text-slate-900">Dinner</span>
-              <span className="text-xs font-bold text-chitkara">
-                {formatTime12h(timings.dinner.startTime)} – {formatTime12h(timings.dinner.endTime)}
-              </span>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-[11px] font-bold text-slate-500 uppercase block mb-1">
-                  Start (24h)
-                </label>
-                <input
-                  type="time"
-                  value={timings.dinner.startTime}
-                  onChange={(e) => handleTimeChange('dinner', 'startTime', e.target.value)}
-                  required
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-semibold text-slate-800 bg-slate-50 focus:bg-white focus:outline-hidden focus:border-chitkara"
-                />
-              </div>
-              <div>
-                <label className="text-[11px] font-bold text-slate-500 uppercase block mb-1">
-                  End (24h)
-                </label>
-                <input
-                  type="time"
-                  value={timings.dinner.endTime}
-                  onChange={(e) => handleTimeChange('dinner', 'endTime', e.target.value)}
-                  required
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-semibold text-slate-800 bg-slate-50 focus:bg-white focus:outline-hidden focus:border-chitkara"
-                />
-              </div>
-            </div>
-            <span className="text-[11px] text-slate-400 block">
-              Official: 7:30 PM to 8:50 PM (After 8:50 PM, app highlights tomorrow's breakfast)
-            </span>
-          </div>
+          )}
         </div>
 
-        {/* Sync checkbox */}
-        <div className="flex items-center gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
+        <div className="h-px bg-[var(--separator)]" />
+
+        {/* Date-Specific Timing Overrides */}
+        <div className="space-y-3">
+          <div>
+            <h3 className="text-[15px] font-bold text-[var(--text-primary)]">
+              Date-Specific Timing Overrides
+            </h3>
+            <p className="text-[12px] text-[var(--text-secondary)]">
+              Highest priority — overrides holiday, weekend, or weekday timings for a single date.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+            <input
+              type="date"
+              value={overrideDate}
+              onChange={(e) => setOverrideDate(e.target.value)}
+              aria-label="Override date"
+              className="min-h-[44px] px-3 py-2 rounded-[10px] border border-[var(--separator)] bg-[var(--surface-secondary)] text-[13px] text-[var(--text-primary)]"
+            />
+            <select
+              value={overrideSlot}
+              onChange={(e) => setOverrideSlot(e.target.value as MealSlotKey)}
+              aria-label="Override meal slot"
+              className="min-h-[44px] px-3 py-2 rounded-[10px] border border-[var(--separator)] bg-[var(--surface-secondary)] text-[13px] text-[var(--text-primary)]"
+            >
+              {MEAL_SLOT_ORDER.map((s) => (
+                <option key={s} value={s}>
+                  {MEAL_SLOT_NAMES[s]}
+                </option>
+              ))}
+            </select>
+            <input
+              type="time"
+              value={overrideStart}
+              onChange={(e) => setOverrideStart(e.target.value)}
+              aria-label="Override start time"
+              className="min-h-[44px] px-3 py-2 rounded-[10px] border border-[var(--separator)] bg-[var(--surface-secondary)] text-[13px] text-[var(--text-primary)]"
+            />
+            <input
+              type="time"
+              value={overrideEnd}
+              onChange={(e) => setOverrideEnd(e.target.value)}
+              aria-label="Override end time"
+              className="min-h-[44px] px-3 py-2 rounded-[10px] border border-[var(--separator)] bg-[var(--surface-secondary)] text-[13px] text-[var(--text-primary)]"
+            />
+            <button
+              type="button"
+              onClick={handleAddOverride}
+              className="min-h-[44px] px-4 rounded-[10px] bg-[var(--surface-secondary)] border border-[var(--separator)] text-[13px] font-semibold text-[var(--text-primary)] inline-flex items-center justify-center gap-1.5 ios-press"
+            >
+              <Plus className="w-4 h-4 text-[var(--accent)]" />
+              <span>Add Override</span>
+            </button>
+          </div>
+
           <input
-            type="checkbox"
-            id="applyToCurrentWeek"
-            checked={applyToCurrentWeek}
-            onChange={(e) => setApplyToCurrentWeek(e.target.checked)}
-            className="w-4 h-4 text-chitkara rounded focus:ring-chitkara border-slate-300"
+            type="text"
+            value={overrideLabel}
+            onChange={(e) => setOverrideLabel(e.target.value)}
+            placeholder="Optional note (e.g. Exam day early breakfast)"
+            className="w-full sm:max-w-sm min-h-[44px] px-3 py-2 rounded-[10px] border border-[var(--separator)] bg-[var(--surface-secondary)] text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]"
           />
-          <label htmlFor="applyToCurrentWeek" className="text-xs text-slate-700 font-medium cursor-pointer">
-            Automatically update all scheduled meals in the active published week menu to match these timings
-          </label>
+
+          {overrideEntries.length > 0 && (
+            <div className="space-y-2">
+              {overrideEntries.map(([dateStr, ov]) => (
+                <div
+                  key={dateStr}
+                  className="p-3 rounded-[12px] border border-[var(--separator)] bg-[var(--surface-secondary)] flex items-center justify-between gap-3 flex-wrap"
+                >
+                  <div className="space-y-0.5 text-[12px]">
+                    <p className="font-bold text-[var(--text-primary)]">
+                      {formatFriendlyDate(dateStr)} ({dateStr})
+                      {ov.label ? ` · ${ov.label}` : ''}
+                    </p>
+                    <p className="text-[var(--text-secondary)] tabular-nums">
+                      {MEAL_SLOT_ORDER.filter((s) => Boolean(ov[s]))
+                        .map(
+                          (s) =>
+                            `${MEAL_SLOT_NAMES[s]} ${formatTime12h(ov[s]!.start)}–${formatTime12h(ov[s]!.end)}`
+                        )
+                        .join(' · ')}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveOverride(dateStr)}
+                    aria-label={`Remove override for ${dateStr}`}
+                    className="min-w-[40px] min-h-[40px] rounded-[10px] hover:bg-red-500/15 text-[var(--text-secondary)] hover:text-[var(--accent)] flex items-center justify-center"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Actions */}
@@ -364,19 +463,19 @@ export const MealTimingsConfigView: React.FC<MealTimingsConfigViewProps> = ({
           <button
             type="button"
             onClick={handleReset}
-            className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1.5 transition-colors"
+            className="min-h-[46px] px-4 rounded-[12px] bg-[var(--surface-secondary)] border border-[var(--separator)] text-[var(--text-primary)] font-semibold text-[13px] flex items-center gap-1.5 ios-press"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Reset to Official Chitkara Timings</span>
+            <RotateCcw className="w-4 h-4" />
+            <span>Reset to Official Defaults</span>
           </button>
 
           <button
             type="submit"
             disabled={isSaving}
-            className="px-5 py-2.5 rounded-xl bg-chitkara hover:bg-chitkara-dark text-white font-bold text-xs shadow-xs transition-colors flex items-center gap-2 active-press disabled:opacity-50"
+            className="min-h-[46px] px-5 rounded-[12px] bg-[var(--accent)] text-white font-semibold text-[13px] flex items-center gap-2 ios-press disabled:opacity-50"
           >
             <Save className="w-4 h-4" />
-            <span>{isSaving ? 'Saving to Firestore...' : 'Save & Publish Timings'}</span>
+            <span>{isSaving ? 'Saving…' : 'Save & Publish Schedule'}</span>
           </button>
         </div>
       </form>

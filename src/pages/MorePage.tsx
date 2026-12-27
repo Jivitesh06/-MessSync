@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ChevronRight,
+  ChevronDown,
+  ChevronUp,
   LogOut,
   Loader2,
   Bell,
@@ -13,7 +15,8 @@ import {
 } from 'lucide-react';
 import { authService } from '@/services/authService';
 import { mealTimingService } from '@/services/mealTimingService';
-import { formatTime12h } from '@/utils/dateUtils';
+import { resolveScheduleForDate, MEAL_SLOT_ORDER, MEAL_SLOT_NAMES } from '@/config/mealTimings';
+import { formatFriendlyDate, formatTime12h, getTodayIST } from '@/utils/dateUtils';
 import { useTheme, ThemePreference } from '@/context/ThemeContext';
 import { useMealReminders, MealReminderSlot } from '@/hooks/useMealReminders';
 import { UserProfile } from '@/types/user';
@@ -57,7 +60,8 @@ export const MorePage: React.FC<MorePageProps> = ({
   const [adminUser, setAdminUser] = useState<UserProfile | null>(authService.getCurrentUser());
   const [isSigningOut, setIsSigningOut] = useState<boolean>(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
-  const [timings, setTimings] = useState(mealTimingService.getCurrentTimings());
+  const [schedule, setSchedule] = useState(() => mealTimingService.getCurrentSchedule());
+  const [showAllProfiles, setShowAllProfiles] = useState<boolean>(false);
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [showIOSGuide, setShowIOSGuide] = useState<boolean>(false);
 
@@ -81,8 +85,12 @@ export const MorePage: React.FC<MorePageProps> = ({
   }, []);
 
   useEffect(() => {
-    return mealTimingService.subscribeToTimings((updated) => setTimings(updated));
+    return mealTimingService.subscribeToSchedule((updated) => setSchedule(updated));
   }, []);
+
+  const todayStr = getTodayIST();
+  const todaySchedule = resolveScheduleForDate(todayStr, schedule);
+  const timings = todaySchedule.timings;
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -146,11 +154,16 @@ export const MorePage: React.FC<MorePageProps> = ({
         </p>
       </header>
 
-      {/* Mess Timings */}
+      {/* Mess Timings (dynamic for today IST + expandable comparison) */}
       <section className="space-y-2">
-        <h2 className="text-caption font-semibold uppercase tracking-[0.04em] text-[var(--label-secondary)] px-1">
-          Mess timings
-        </h2>
+        <div className="flex items-center justify-between gap-2 px-1">
+          <h2 className="text-caption font-semibold uppercase tracking-[0.04em] text-[var(--label-secondary)]">
+            Mess timings
+          </h2>
+          <span className="text-caption font-semibold px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--brand)]">
+            {todaySchedule.scheduleLabel}
+          </span>
+        </div>
         <div className="bg-[var(--surface)] rounded-[20px] shadow-[var(--shadow-card)] divide-y divide-[var(--separator)] overflow-hidden">
           {rows.map((row) => (
             <div key={row.slot} className="px-4 min-h-[52px] py-3 flex items-center justify-between gap-3">
@@ -160,6 +173,63 @@ export const MorePage: React.FC<MorePageProps> = ({
               </span>
             </div>
           ))}
+          <button
+            type="button"
+            onClick={() => setShowAllProfiles((v) => !v)}
+            aria-expanded={showAllProfiles}
+            className="w-full px-4 min-h-[48px] py-2.5 flex items-center justify-between gap-2 text-meta font-medium text-[var(--brand)] ios-press"
+          >
+            <span>{showAllProfiles ? 'Hide full schedule' : 'View weekday & weekend hours'}</span>
+            {showAllProfiles ? (
+              <ChevronUp className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+            ) : (
+              <ChevronDown className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+            )}
+          </button>
+          {showAllProfiles && (
+            <div className="px-4 py-3.5 bg-[var(--surface-secondary)] space-y-3.5 text-meta">
+              <div className="space-y-1.5">
+                <p className="text-caption font-semibold uppercase tracking-[0.04em] text-[var(--label-secondary)]">
+                  Weekday (Mon – Fri)
+                </p>
+                {MEAL_SLOT_ORDER.map((slot) => (
+                  <div key={`wk-${slot}`} className="flex items-center justify-between gap-2">
+                    <span className="text-[var(--label)]">{MEAL_SLOT_NAMES[slot]}</span>
+                    <span className="text-[var(--label-secondary)] tabular-nums">
+                      {formatTime12h(schedule.weekday[slot].start)} – {formatTime12h(schedule.weekday[slot].end)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <div className="h-px bg-[var(--separator)]" />
+              <div className="space-y-1.5">
+                <p className="text-caption font-semibold uppercase tracking-[0.04em] text-[var(--label-secondary)]">
+                  Weekend &amp; Holidays (Sat, Sun)
+                </p>
+                {MEAL_SLOT_ORDER.map((slot) => (
+                  <div key={`we-${slot}`} className="flex items-center justify-between gap-2">
+                    <span className="text-[var(--label)]">{MEAL_SLOT_NAMES[slot]}</span>
+                    <span className="text-[var(--label-secondary)] tabular-nums">
+                      {formatTime12h(schedule.weekendAndHoliday[slot].start)} – {formatTime12h(schedule.weekendAndHoliday[slot].end)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              {schedule.holidays.length > 0 && (
+                <>
+                  <div className="h-px bg-[var(--separator)]" />
+                  <div className="space-y-1">
+                    <p className="text-caption font-semibold uppercase tracking-[0.04em] text-[var(--label-secondary)]">
+                      University Holidays
+                    </p>
+                    <p className="text-caption text-[var(--label-secondary)]">
+                      {schedule.holidays.map((d) => formatFriendlyDate(d)).join(', ')}
+                    </p>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
         </div>
       </section>
 

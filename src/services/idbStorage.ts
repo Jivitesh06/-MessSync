@@ -1,4 +1,8 @@
 import { openDB, DBSchema, IDBPDatabase } from 'idb';
+import {
+  DynamicMealScheduleConfig,
+  MealTimingsConfig,
+} from '@/config/mealTimings';
 import { RecurringMenuTemplate, WeekMenu } from '@/types/menu';
 import { RatingAggregate, PendingRatingQueueItem } from '@/types/rating';
 
@@ -35,8 +39,8 @@ interface MessSyncDB extends DBSchema {
 }
 
 const DB_NAME = 'messsync_offline_db';
-// Bumped to v2 to purge obsolete pre-official menus and fake rating aggregates while preserving user ratings/pending queue.
-const DB_VERSION = 2;
+// Bumped to v3 to purge pre-update weekly menu while strictly preserving user ratings, pending queue, and identity.
+const DB_VERSION = 3;
 
 let dbPromise: Promise<IDBPDatabase<MessSyncDB>> | null = null;
 
@@ -46,7 +50,7 @@ function getDB() {
       upgrade(db, oldVersion, _newVersion, transaction) {
         if (!db.objectStoreNames.contains('menus')) {
           db.createObjectStore('menus', { keyPath: 'week.id' });
-        } else if (oldVersion < 2) {
+        } else if (oldVersion < 3) {
           transaction.objectStore('menus').clear();
         }
         if (!db.objectStoreNames.contains('aggregates')) {
@@ -62,7 +66,7 @@ function getDB() {
         }
         if (!db.objectStoreNames.contains('meta')) {
           db.createObjectStore('meta');
-        } else if (oldVersion < 2) {
+        } else if (oldVersion < 3) {
           transaction.objectStore('meta').delete('recurring_menu_template');
         }
       },
@@ -128,6 +132,26 @@ export const idbStorage = {
       const db = await getDB();
       const tpl = await db.get('meta', 'recurring_menu_template');
       return tpl || null;
+    } catch {
+      return null;
+    }
+  },
+
+  // Persist synchronized dynamic day-based meal schedule for offline resolution
+  async saveScheduleConfig(config: DynamicMealScheduleConfig | MealTimingsConfig): Promise<void> {
+    try {
+      const db = await getDB();
+      await db.put('meta', config, 'meal_schedule_config');
+    } catch (err) {
+      console.warn('idbStorage.saveScheduleConfig error:', err);
+    }
+  },
+
+  async getScheduleConfig(): Promise<DynamicMealScheduleConfig | null> {
+    try {
+      const db = await getDB();
+      const cfg = await db.get('meta', 'meal_schedule_config');
+      return cfg && 'weekday' in cfg ? (cfg as DynamicMealScheduleConfig) : null;
     } catch {
       return null;
     }

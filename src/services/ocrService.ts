@@ -1,7 +1,13 @@
 import { createWorker } from 'tesseract.js';
 import { WeekMenu, MealOccurrence, Dish, DayOfWeek, MealCategory } from '@/types/menu';
 import { getWeekBoundaries } from '@/utils/dateUtils';
-import { DEFAULT_CHITKARA_TIMINGS, MealTimingsConfig } from '@/config/mealTimings';
+import {
+  DEFAULT_SCHEDULE_CONFIG,
+  DynamicMealScheduleConfig,
+  MealTimingsConfig,
+  getMealTimingsForDate,
+  isDynamicScheduleConfig,
+} from '@/config/mealTimings';
 import { DAY_NAMES, OFFICIAL_CHITKARA_RECURRING_DAYS } from '@/data/chitkaraInitialMenu';
 import { inferIsVegetarianFromName, parseSlashAlternativeInput } from '@/utils/menuItemUtils';
 
@@ -98,7 +104,7 @@ export function parseMenuTextToWeek(
   rawText: string,
   lines: { text: string; confidence: number }[],
   targetMondayDate: string,
-  timings: MealTimingsConfig = DEFAULT_CHITKARA_TIMINGS
+  scheduleOrTimings: DynamicMealScheduleConfig | MealTimingsConfig = DEFAULT_SCHEDULE_CONFIG
 ): { menu: WeekMenu; uncertainCount: number } {
   const boundaries = getWeekBoundaries(targetMondayDate);
   const weekId = `week-${boundaries.monday}`;
@@ -193,11 +199,14 @@ export function parseMenuTextToWeek(
     const currentDate = new Date(start);
     currentDate.setUTCDate(start.getUTCDate() + idx);
     const dateStr = currentDate.toISOString().split('T')[0];
+    const dayTimings: MealTimingsConfig = isDynamicScheduleConfig(scheduleOrTimings)
+      ? getMealTimingsForDate(dateStr, scheduleOrTimings)
+      : scheduleOrTimings;
 
     days[dateStr] = (['breakfast', 'lunch', 'snacks', 'dinner'] as MealCategory[]).map(
       (slotId) => {
         const mealId = `${dateStr}-${slotId}`;
-        const slotTiming = timings[slotId];
+        const slotTiming = dayTimings[slotId];
         const dishes = parsedBuckets[dayName][slotId];
 
         if (dishes.length === 0) {
@@ -261,7 +270,7 @@ export const defaultOcrProvider: OcrProvider = new TesseractOcrProvider();
  * supplied menu board so administrators can test the OCR flow inside the admin panel.
  */
 export function generateSampleChitkaraNoticePhoto(
-  timings: MealTimingsConfig = DEFAULT_CHITKARA_TIMINGS
+  timings: MealTimingsConfig = getMealTimingsForDate('2026-12-28', DEFAULT_SCHEDULE_CONFIG)
 ): string {
   const canvas = document.createElement('canvas');
   canvas.width = 1100;

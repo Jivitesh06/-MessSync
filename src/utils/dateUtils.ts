@@ -1,4 +1,14 @@
 import { MealOccurrence } from '@/types/menu';
+import { DynamicMealScheduleConfig, getMealTimingsForDate } from '@/config/mealTimings';
+
+/**
+ * Adds or subtracts whole calendar days on an ISO date string ("YYYY-MM-DD") using UTC noon.
+ */
+export function addDaysISO(dateStr: string, offsetDays: number): string {
+  const d = new Date(dateStr + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() + offsetDays);
+  return d.toISOString().split('T')[0];
+}
 
 /**
  * Returns current Date in Asia/Kolkata timezone
@@ -139,7 +149,8 @@ export function computeMealStatus(meal: MealOccurrence, targetNow?: Date): MealS
 export function getSmartCurrentMeal(
   todayMeals: MealOccurrence[],
   tomorrowMeals?: MealOccurrence[],
-  targetNow?: Date
+  targetNow?: Date,
+  scheduleConfig?: DynamicMealScheduleConfig
 ): { meal: MealOccurrence | null; isTomorrow: boolean } {
   if (!todayMeals || todayMeals.length === 0) {
     return { meal: null, isTomorrow: false };
@@ -173,17 +184,23 @@ export function getSmartCurrentMeal(
   }
 
   // Fallback: If tomorrow's week isn't loaded yet (e.g. Sunday evening), construct tomorrow's breakfast
+  // using TOMORROW's resolved schedule timing (never copy today's timing!).
   const todayBreakfast = todayMeals.find((m) => m.slotId === 'breakfast') || todayMeals[0];
-  const tomorrowDate = new Date(now);
-  tomorrowDate.setDate(tomorrowDate.getDate() + 1);
-  const tomorrowDateStr = formatISODate(tomorrowDate);
+  const tomorrowDateStr = addDaysISO(formatISODate(now), 1);
+  const tomorrowDayName = new Date(tomorrowDateStr + 'T12:00:00Z').toLocaleDateString('en-US', {
+    weekday: 'long',
+    timeZone: 'UTC',
+  }) as MealOccurrence['dayOfWeek'];
+  const tomorrowTiming = getMealTimingsForDate(tomorrowDateStr, scheduleConfig).breakfast;
 
   return {
     meal: {
       ...todayBreakfast,
       id: `${tomorrowDateStr}-breakfast`,
       date: tomorrowDateStr,
-      dayOfWeek: tomorrowDate.toLocaleDateString('en-US', { weekday: 'long' }) as MealOccurrence['dayOfWeek'],
+      dayOfWeek: tomorrowDayName,
+      startTime: tomorrowTiming.startTime,
+      endTime: tomorrowTiming.endTime,
     },
     isTomorrow: true,
   };

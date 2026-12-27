@@ -127,7 +127,7 @@ runCheck('Security 11: Service worker enables skipWaiting, clientsClaim, and cle
 runCheck('Security 12: Offline menu cache persists published menus only', () => {
   const idbSrc = fs.readFileSync('src/services/idbStorage.ts', 'utf8');
   assert.ok(idbSrc.includes('if (!week || !week.isPublished) return;'));
-  assert.ok(idbSrc.includes('DB_VERSION = 2'));
+  assert.ok(idbSrc.includes('DB_VERSION = 3'));
 });
 
 runCheck('Security 13: Firestore rules guard null resource on rating get and separate list rule', () => {
@@ -188,6 +188,14 @@ runCheck('Security 17: Redesign checklist P0 trust rules (0-star default, disabl
   assert.ok(adminSrc.includes('noValidate'), 'Admin login must validate inline');
   assert.ok(adminSrc.includes('Enter your email'), 'Must show inline empty email error');
   assert.ok(adminSrc.includes('Enter your password'), 'Must show inline empty password error');
+});
+
+runCheck('Security 18: Firestore rules enforce dynamic weekday/weekend/holiday/override rating eligibility', () => {
+  const rulesSrc = fs.readFileSync('firestore.rules', 'utf8');
+  assert.ok(rulesSrc.includes('getDynamicStartMinutes('), 'Must use dynamic start minutes helper');
+  assert.ok(rulesSrc.includes('weekendAndHoliday'), 'Must support weekendAndHoliday profile');
+  assert.ok(rulesSrc.includes('dateOverrides'), 'Must support dateOverrides priority');
+  assert.ok(rulesSrc.includes('holidays'), 'Must support university holidays list');
 });
 
 console.log(`\n======================================================`);

@@ -1,9 +1,11 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { WeekMenu, MealOccurrence } from '@/types/menu';
 import { RatingAggregate } from '@/types/rating';
 import { MealSection } from '@/components/student/MealSection';
 import { RatingModal } from '@/components/student/RatingModal';
 import { useMealSchedule } from '@/hooks/useMealSchedule';
+import { mealTimingService } from '@/services/mealTimingService';
+import { resolveScheduleForDate } from '@/config/mealTimings';
 import { formatFriendlyDate } from '@/utils/dateUtils';
 import { RefreshCw } from 'lucide-react';
 
@@ -45,13 +47,21 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [ratingRefreshKey, setRatingRefreshKey] = useState<number>(0);
   const [pullDist, setPullDist] = useState<number>(0);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+  const [scheduleConfig, setScheduleConfig] = useState(() =>
+    mealTimingService.getCurrentSchedule()
+  );
   const pullStartYRef = useRef<number | null>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    return mealTimingService.subscribeToSchedule(setScheduleConfig);
+  }, []);
 
   const { now, todayStr, primaryMeal, isTomorrow, upcomingMeals } = useMealSchedule(
     weekMenu,
     tomorrowMealsOverride
   );
+  const todaySchedule = resolveScheduleForDate(todayStr, scheduleConfig);
 
   const handleTouchStart = (e: React.TouchEvent) => {
     if (window.scrollY <= 0 && onRefresh) {
@@ -117,7 +127,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       <header className="space-y-1 pt-0.5">
         <h1 className="text-large-title text-[var(--label)]">Today</h1>
         <p className="text-meta text-[var(--label-secondary)]">
-          {formatLongDateIST(todayStr)} · Chitkara Mess
+          {formatLongDateIST(todayStr)} · {todaySchedule.scheduleLabel}
           {formattedUpdated ? ` · Updated ${formattedUpdated}` : ''}
         </p>
       </header>

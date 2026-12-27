@@ -40,16 +40,39 @@ service cloud.firestore {
       return int(s.split(':')[0]) * 60 + int(s.split(':')[1]);
     }
 
+    // Returns start time (in minutes from midnight) for a given date & meal slot from dynamic schedule config
+    // Priority: 1) dateOverrides[mealDate][slotId]  2) holidays (weekendAndHoliday)  3) Sat/Sun (weekendAndHoliday)  4) weekday
+    function getDynamicStartMinutes(mealDate, slotId) {
+      let cfg = get(/databases/$(database)/documents/appConfig/mealTimings).data;
+      let isWknd = nowIST().dayOfWeek() == 6 || nowIST().dayOfWeek() == 7;
+      let isHoliday = ('holidays' in cfg) && (cfg.holidays is list) && (mealDate in cfg.holidays);
+      let hasOverride = ('dateOverrides' in cfg) && (mealDate in cfg.dateOverrides) && (slotId in cfg.dateOverrides[mealDate]);
+      let useWeekendProfile = isHoliday || isWknd;
+      let profileKey = useWeekendProfile ? 'weekendAndHoliday' : 'weekday';
+      return hasOverride
+        ? parseHHMM(cfg.dateOverrides[mealDate][slotId].start)
+        : (profileKey in cfg && slotId in cfg[profileKey])
+          ? parseHHMM(cfg[profileKey][slotId].start)
+          : (slotId in cfg)
+            ? parseHHMM(cfg[slotId].startTime)
+            : (
+                slotId == 'breakfast' ? (useWeekendProfile ? 480 : 450) :
+                slotId == 'lunch' ? 720 :
+                slotId == 'snacks' ? 975 :
+                1170
+              );
+    }
+
     // Enforces that a rating cannot be submitted for a future meal that hasn't started yet (IST server time)
     function isMealEligibleForRating(mealDate, slotId) {
       let today = todayISTString();
+      let isWknd = nowIST().dayOfWeek() == 6 || nowIST().dayOfWeek() == 7;
       return mealDate < today || (
         mealDate == today && (
           (exists(/databases/$(database)/documents/appConfig/mealTimings) &&
-           slotId in get(/databases/$(database)/documents/appConfig/mealTimings).data &&
-           currentMinutesIST() >= parseHHMM(get(/databases/$(database)/documents/appConfig/mealTimings).data[slotId].startTime)) ||
+           currentMinutesIST() >= getDynamicStartMinutes(mealDate, slotId)) ||
           (!exists(/databases/$(database)/documents/appConfig/mealTimings) && (
-            (slotId == 'breakfast' && currentMinutesIST() >= 450) ||
+            (slotId == 'breakfast' && currentMinutesIST() >= (isWknd ? 480 : 450)) ||
             (slotId == 'lunch' && currentMinutesIST() >= 720) ||
             (slotId == 'snacks' && currentMinutesIST() >= 975) ||
             (slotId == 'dinner' && currentMinutesIST() >= 1170)

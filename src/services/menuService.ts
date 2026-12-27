@@ -47,7 +47,7 @@ export const menuService = {
   async getWeekMenu(targetDateStr: string): Promise<WeekMenu | null> {
     const { monday } = getWeekBoundaries(targetDateStr);
     const weekId = `week-${monday}`;
-    const timings = mealTimingService.getCurrentTimings();
+    const schedule = mealTimingService.getCurrentSchedule();
 
     // 1. Live Firestore lookup
     if (db && isFirebaseConfigured()) {
@@ -56,7 +56,7 @@ export const menuService = {
         if (weekSnap.exists()) {
           const remoteMenu = weekSnap.data() as WeekMenu;
           if (remoteMenu.isPublished) {
-            const normalized = normalizeWeekMenuTimings(remoteMenu, timings);
+            const normalized = normalizeWeekMenuTimings(remoteMenu, schedule);
             await idbStorage.saveWeekMenu(normalized);
             return normalized;
           }
@@ -68,7 +68,7 @@ export const menuService = {
           const template = recSnap.data() as RecurringMenuTemplate;
           if (template.isPublished && template.days) {
             await idbStorage.saveRecurringTemplate(template);
-            const materialized = materializeWeekFromRecurringTemplate(template, monday, timings);
+            const materialized = materializeWeekFromRecurringTemplate(template, monday, schedule);
             await idbStorage.saveWeekMenu(materialized);
             return materialized;
           }
@@ -84,12 +84,12 @@ export const menuService = {
     // 2. Offline fallback: genuinely published cached week or cached recurring template
     const cached = await idbStorage.getWeekMenu(weekId);
     if (cached && cached.isPublished) {
-      return normalizeWeekMenuTimings(cached, timings);
+      return normalizeWeekMenuTimings(cached, schedule);
     }
 
     const cachedTemplate = await idbStorage.getRecurringTemplate();
     if (cachedTemplate && cachedTemplate.isPublished && cachedTemplate.days) {
-      return materializeWeekFromRecurringTemplate(cachedTemplate, monday, timings);
+      return materializeWeekFromRecurringTemplate(cachedTemplate, monday, schedule);
     }
 
     return null;
@@ -117,16 +117,16 @@ export const menuService = {
     let recurringResolved = false;
 
     const emitBest = () => {
-      const timings = mealTimingService.getCurrentTimings();
+      const schedule = mealTimingService.getCurrentSchedule();
       if (weekDocData && weekDocData.isPublished) {
-        const normalized = normalizeWeekMenuTimings(weekDocData, timings);
+        const normalized = normalizeWeekMenuTimings(weekDocData, schedule);
         idbStorage.saveWeekMenu(normalized);
         callback(normalized);
         return;
       }
       if (recurringData && recurringData.isPublished && recurringData.days) {
         idbStorage.saveRecurringTemplate(recurringData);
-        const materialized = materializeWeekFromRecurringTemplate(recurringData, monday, timings);
+        const materialized = materializeWeekFromRecurringTemplate(recurringData, monday, schedule);
         idbStorage.saveWeekMenu(materialized);
         callback(materialized);
         return;
@@ -275,7 +275,7 @@ export const menuService = {
       const materialized = materializeWeekFromRecurringTemplate(
         template,
         weekMenu.startDate,
-        mealTimingService.getCurrentTimings()
+        mealTimingService.getCurrentSchedule()
       );
 
       await setDoc(doc(privilegedDb, 'menuVersions', `recurringMenu-v${nextVersion}`), {

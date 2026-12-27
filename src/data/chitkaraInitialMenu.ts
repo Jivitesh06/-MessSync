@@ -1,4 +1,10 @@
-import { DEFAULT_CHITKARA_TIMINGS, MealTimingsConfig } from '@/config/mealTimings';
+import {
+  DEFAULT_SCHEDULE_CONFIG,
+  DynamicMealScheduleConfig,
+  MealTimingsConfig,
+  getMealTimingsForDate,
+  isDynamicScheduleConfig,
+} from '@/config/mealTimings';
 import {
   DayOfWeek,
   Dish,
@@ -20,16 +26,18 @@ export type ChitkaraTemplateMeal = RecurringMenuMeal & {
 };
 
 /**
- * Official Mess Menu Guidelines transcribed verbatim from the Chitkara University mess menu board.
+ * Official Mess Menu Notes transcribed from the newly released Chitkara University mess menu.
  */
 export const OFFICIAL_MESS_GUIDELINES: string[] = [
-  'Menu is subject to change due to non-availability of items or other unusual circumstances.',
-  'Sick meal Khichadi will be provided on the basis of a sick meal slip signed and stamped by the respective hostel warden.',
-  'The "/" symbol indicates items that will be served according to availability on alternate weeks.',
-  'Paneer dishes and Raita/Curd will be served on a refilling basis.',
+  'Vegetables may change according to seasonal availability.',
+  'Menu items may change due to non-availability or unusual circumstances.',
+  'Sick meal Khichadi is available based on a sick meal slip signed and stamped by the respective hostel warden.',
+  'Alternative dishes ("/") are served according to availability on alternate weeks.',
+  'Paneer dishes and Raita/Curd are served on a refilling basis.',
 ];
 
-export const OFFICIAL_MENU_SOURCE = 'Chitkara University mess menu board';
+export const OFFICIAL_MENU_SOURCE = 'Chitkara University official mess menu (December 2026)';
+export const OFFICIAL_MENU_EFFECTIVE_FROM = '2026-12-27';
 
 export const DAY_NAMES: readonly DayOfWeek[] = [
   'Monday',
@@ -42,10 +50,11 @@ export const DAY_NAMES: readonly DayOfWeek[] = [
 ] as const;
 
 /**
- * Authoritative weekly menu transcribed from the Chitkara University mess menu board.
- * Includes all 14 independent alternative groups using structured `itemType`, `alternativeGroup`,
- * `options`, and `servingCondition` fields.
- * Used strictly as the import/seed source for Cloud Firestore (appConfig/recurringMenu).
+ * Authoritative 28-meal weekly menu (newly released Chitkara University official mess menu).
+ * Includes all 12 independent alternative groups (including the 3-option Thursday Breakfast group).
+ * Ambiguous printed punctuation (Tuesday Breakfast, Sunday Dinner) is explicitly flagged with
+ * `needsReview: true` and `reviewNote` for administrator verification.
+ * Used strictly as the import/seed source for Cloud Firestore (`appConfig/recurringMenu`).
  */
 export const OFFICIAL_CHITKARA_RECURRING_DAYS: Record<DayOfWeek, RecurringMenuMeal[]> = {
   Monday: [
@@ -74,7 +83,7 @@ export const OFFICIAL_CHITKARA_RECURRING_DAYS: Record<DayOfWeek, RecurringMenuMe
     },
     {
       slotId: 'snacks',
-      name: 'Evening Snacks',
+      name: 'Evening Tea & Snacks',
       dishes: [
         { name: 'Tea', itemType: 'regular', category: 'Beverage', isVegetarian: true },
         { name: 'Sandwich', itemType: 'regular', category: 'Main', isVegetarian: true },
@@ -98,13 +107,12 @@ export const OFFICIAL_CHITKARA_RECURRING_DAYS: Record<DayOfWeek, RecurringMenuMe
       slotId: 'breakfast',
       name: 'Breakfast',
       dishes: [
-        { name: 'Poori', itemType: 'regular', category: 'Breads', isVegetarian: true },
         {
-          name: 'Aloo Channa / Bread Butter',
+          name: 'Poori with Aloo Channa / Bread Butter',
           itemType: 'alternative',
           alternativeGroup: 'tue-breakfast-alt-1',
           options: [
-            { id: 'tue-breakfast-alt-1-opt-1', name: 'Aloo Channa', isVegetarian: true },
+            { id: 'tue-breakfast-alt-1-opt-1', name: 'Poori with Aloo Channa', isVegetarian: true },
             { id: 'tue-breakfast-alt-1-opt-2', name: 'Bread Butter', isVegetarian: true },
           ],
           servingCondition: 'Alternate weeks · Subject to availability',
@@ -112,6 +120,9 @@ export const OFFICIAL_CHITKARA_RECURRING_DAYS: Record<DayOfWeek, RecurringMenuMe
           isVegetarian: true,
           isAlternative: true,
           servingNote: 'Served according to availability on alternate weeks',
+          needsReview: true,
+          reviewNote:
+            'Verify printed grouping: whether "Poori with Aloo Channa" is the full alternative to "Bread Butter" or whether Poori is served every week.',
         },
         { name: 'Tea', itemType: 'regular', category: 'Beverage', isVegetarian: true },
       ],
@@ -120,7 +131,7 @@ export const OFFICIAL_CHITKARA_RECURRING_DAYS: Record<DayOfWeek, RecurringMenuMe
       slotId: 'lunch',
       name: 'Lunch',
       dishes: [
-        { name: 'Sabut Masoor', itemType: 'regular', category: 'Main', isVegetarian: true },
+        { name: 'White Chana', itemType: 'regular', category: 'Main', isVegetarian: true },
         { name: 'Chilli Potato', itemType: 'regular', category: 'Main', isVegetarian: true },
         { name: 'Salad', itemType: 'regular', category: 'Salad', isVegetarian: true },
         { name: 'Rice', itemType: 'regular', category: 'Rice', isVegetarian: true },
@@ -130,9 +141,9 @@ export const OFFICIAL_CHITKARA_RECURRING_DAYS: Record<DayOfWeek, RecurringMenuMe
     },
     {
       slotId: 'snacks',
-      name: 'Evening Snacks',
+      name: 'Evening Tea & Snacks',
       dishes: [
-        { name: 'Cold Coffee', itemType: 'regular', category: 'Beverage', isVegetarian: true },
+        { name: 'Coffee', itemType: 'regular', category: 'Beverage', isVegetarian: true },
         {
           name: 'Veg Pasta / Namkeen',
           itemType: 'alternative',
@@ -153,7 +164,7 @@ export const OFFICIAL_CHITKARA_RECURRING_DAYS: Record<DayOfWeek, RecurringMenuMe
       slotId: 'dinner',
       name: 'Dinner',
       dishes: [
-        { name: 'White Chana', itemType: 'regular', category: 'Main', isVegetarian: true },
+        { name: 'Moong Dhuli Dal', itemType: 'regular', category: 'Main', isVegetarian: true },
         { name: 'Seasonal Vegetable', itemType: 'regular', category: 'Main', isVegetarian: true },
         { name: 'Pickle', itemType: 'regular', category: 'Sides', isVegetarian: true },
         { name: 'Plain Rice', itemType: 'regular', category: 'Rice', isVegetarian: true },
@@ -200,7 +211,7 @@ export const OFFICIAL_CHITKARA_RECURRING_DAYS: Record<DayOfWeek, RecurringMenuMe
     },
     {
       slotId: 'snacks',
-      name: 'Evening Snacks',
+      name: 'Evening Tea & Snacks',
       dishes: [
         { name: 'Tea', itemType: 'regular', category: 'Beverage', isVegetarian: true },
         {
@@ -223,7 +234,7 @@ export const OFFICIAL_CHITKARA_RECURRING_DAYS: Record<DayOfWeek, RecurringMenuMe
       slotId: 'dinner',
       name: 'Dinner',
       dishes: [
-        { name: 'Moong Dhuli Dal', itemType: 'regular', category: 'Main', isVegetarian: true },
+        { name: 'Dal Makhani', itemType: 'regular', category: 'Main', isVegetarian: true },
         {
           name: 'Variety of Paneer / Paneer Bhurji',
           itemType: 'alternative',
@@ -250,7 +261,25 @@ export const OFFICIAL_CHITKARA_RECURRING_DAYS: Record<DayOfWeek, RecurringMenuMe
       slotId: 'breakfast',
       name: 'Breakfast',
       dishes: [
-        { name: 'Pav Bhaji', itemType: 'regular', category: 'Main', isVegetarian: true },
+        {
+          name: 'Pav Bhaji / Plain Paratha with Aloo Sabji / Methi Paratha',
+          itemType: 'alternative',
+          alternativeGroup: 'thu-breakfast-alt-1',
+          options: [
+            { id: 'thu-breakfast-alt-1-opt-1', name: 'Pav Bhaji', isVegetarian: true },
+            {
+              id: 'thu-breakfast-alt-1-opt-2',
+              name: 'Plain Paratha with Aloo Sabji',
+              isVegetarian: true,
+            },
+            { id: 'thu-breakfast-alt-1-opt-3', name: 'Methi Paratha', isVegetarian: true },
+          ],
+          servingCondition: 'Alternate weeks · Subject to availability',
+          category: 'Main',
+          isVegetarian: true,
+          isAlternative: true,
+          servingNote: 'Served according to availability on alternate weeks',
+        },
         { name: 'Tea', itemType: 'regular', category: 'Beverage', isVegetarian: true },
       ],
     },
@@ -267,7 +296,7 @@ export const OFFICIAL_CHITKARA_RECURRING_DAYS: Record<DayOfWeek, RecurringMenuMe
     },
     {
       slotId: 'snacks',
-      name: 'Evening Snacks',
+      name: 'Evening Tea & Snacks',
       dishes: [
         { name: 'Tea', itemType: 'regular', category: 'Beverage', isVegetarian: true },
         {
@@ -291,28 +320,15 @@ export const OFFICIAL_CHITKARA_RECURRING_DAYS: Record<DayOfWeek, RecurringMenuMe
       name: 'Dinner',
       dishes: [
         { name: 'Dal Arhar', itemType: 'regular', category: 'Main', isVegetarian: true },
-        {
-          name: 'Lauki Kofta / Veg Manchurian',
-          itemType: 'alternative',
-          alternativeGroup: 'thu-dinner-alt-1',
-          options: [
-            { id: 'thu-dinner-alt-1-opt-1', name: 'Lauki Kofta', isVegetarian: true },
-            { id: 'thu-dinner-alt-1-opt-2', name: 'Veg Manchurian', isVegetarian: true },
-          ],
-          servingCondition: 'Alternate weeks · Subject to availability',
-          category: 'Main',
-          isVegetarian: true,
-          isAlternative: true,
-          servingNote: 'Served according to availability on alternate weeks',
-        },
+        { name: 'Aloo Nutri', itemType: 'regular', category: 'Main', isVegetarian: true },
         { name: 'Salad', itemType: 'regular', category: 'Salad', isVegetarian: true },
         {
           name: 'Jeera Rice / Fried Rice',
           itemType: 'alternative',
-          alternativeGroup: 'thu-dinner-alt-2',
+          alternativeGroup: 'thu-dinner-alt-1',
           options: [
-            { id: 'thu-dinner-alt-2-opt-1', name: 'Jeera Rice', isVegetarian: true },
-            { id: 'thu-dinner-alt-2-opt-2', name: 'Fried Rice', isVegetarian: true },
+            { id: 'thu-dinner-alt-1-opt-1', name: 'Jeera Rice', isVegetarian: true },
+            { id: 'thu-dinner-alt-1-opt-2', name: 'Fried Rice', isVegetarian: true },
           ],
           servingCondition: 'Alternate weeks · Subject to availability',
           category: 'Rice',
@@ -324,10 +340,10 @@ export const OFFICIAL_CHITKARA_RECURRING_DAYS: Record<DayOfWeek, RecurringMenuMe
         {
           name: 'Semiyan Kheer / Rice Kheer',
           itemType: 'alternative',
-          alternativeGroup: 'thu-dinner-alt-3',
+          alternativeGroup: 'thu-dinner-alt-2',
           options: [
-            { id: 'thu-dinner-alt-3-opt-1', name: 'Semiyan Kheer', isVegetarian: true },
-            { id: 'thu-dinner-alt-3-opt-2', name: 'Rice Kheer', isVegetarian: true },
+            { id: 'thu-dinner-alt-2-opt-1', name: 'Semiyan Kheer', isVegetarian: true },
+            { id: 'thu-dinner-alt-2-opt-2', name: 'Rice Kheer', isVegetarian: true },
           ],
           servingCondition: 'Alternate weeks · Subject to availability',
           category: 'Dessert',
@@ -343,21 +359,9 @@ export const OFFICIAL_CHITKARA_RECURRING_DAYS: Record<DayOfWeek, RecurringMenuMe
       slotId: 'breakfast',
       name: 'Breakfast',
       dishes: [
-        {
-          name: 'Plain Paratha / Mix Paratha',
-          itemType: 'alternative',
-          alternativeGroup: 'fri-breakfast-alt-1',
-          options: [
-            { id: 'fri-breakfast-alt-1-opt-1', name: 'Plain Paratha', isVegetarian: true },
-            { id: 'fri-breakfast-alt-1-opt-2', name: 'Mix Paratha', isVegetarian: true },
-          ],
-          servingCondition: 'Alternate weeks · Subject to availability',
-          category: 'Breads',
-          isVegetarian: true,
-          isAlternative: true,
-          servingNote: 'Served according to availability on alternate weeks',
-        },
-        { name: 'Aloo Masala', itemType: 'regular', category: 'Main', isVegetarian: true },
+        { name: 'Mix Paratha', itemType: 'regular', category: 'Breads', isVegetarian: true },
+        { name: 'Curd', itemType: 'regular', category: 'Sides', isVegetarian: true },
+        { name: 'Butter', itemType: 'regular', category: 'Sides', isVegetarian: true },
         { name: 'Pickle', itemType: 'regular', category: 'Sides', isVegetarian: true },
         { name: 'Tea', itemType: 'regular', category: 'Beverage', isVegetarian: true },
       ],
@@ -376,22 +380,9 @@ export const OFFICIAL_CHITKARA_RECURRING_DAYS: Record<DayOfWeek, RecurringMenuMe
     },
     {
       slotId: 'snacks',
-      name: 'Evening Snacks',
+      name: 'Evening Tea & Snacks',
       dishes: [
-        {
-          name: 'Nimbu Pani / Rooh Afza',
-          itemType: 'alternative',
-          alternativeGroup: 'fri-snacks-alt-1',
-          options: [
-            { id: 'fri-snacks-alt-1-opt-1', name: 'Nimbu Pani', isVegetarian: true },
-            { id: 'fri-snacks-alt-1-opt-2', name: 'Rooh Afza', isVegetarian: true },
-          ],
-          servingCondition: 'Alternate weeks · Subject to availability',
-          category: 'Beverage',
-          isVegetarian: true,
-          isAlternative: true,
-          servingNote: 'Served according to availability on alternate weeks',
-        },
+        { name: 'Coffee', itemType: 'regular', category: 'Beverage', isVegetarian: true },
         { name: 'Bhelpuri (Packed)', itemType: 'regular', category: 'Main', isVegetarian: true },
       ],
     },
@@ -399,7 +390,7 @@ export const OFFICIAL_CHITKARA_RECURRING_DAYS: Record<DayOfWeek, RecurringMenuMe
       slotId: 'dinner',
       name: 'Dinner',
       dishes: [
-        { name: 'Sabut Moong', itemType: 'regular', category: 'Main', isVegetarian: true },
+        { name: 'Chana Mah Dal', itemType: 'regular', category: 'Main', isVegetarian: true },
         {
           name: 'Matar Mushroom / Soya Chaap Masala',
           itemType: 'alternative',
@@ -443,7 +434,7 @@ export const OFFICIAL_CHITKARA_RECURRING_DAYS: Record<DayOfWeek, RecurringMenuMe
     },
     {
       slotId: 'snacks',
-      name: 'Evening Snacks',
+      name: 'Evening Tea & Snacks',
       dishes: [
         { name: 'Tea', itemType: 'regular', category: 'Beverage', isVegetarian: true },
         { name: 'Samosa', itemType: 'regular', category: 'Main', isVegetarian: true },
@@ -454,7 +445,7 @@ export const OFFICIAL_CHITKARA_RECURRING_DAYS: Record<DayOfWeek, RecurringMenuMe
       name: 'Dinner',
       dishes: [
         { name: 'Mix Dal', itemType: 'regular', category: 'Main', isVegetarian: true },
-        { name: 'Matar Aloo', itemType: 'regular', category: 'Main', isVegetarian: true },
+        { name: 'Matar Aloo (Gravy)', itemType: 'regular', category: 'Main', isVegetarian: true },
         { name: 'Chilli Potato', itemType: 'regular', category: 'Main', isVegetarian: true },
         { name: 'Salad', itemType: 'regular', category: 'Salad', isVegetarian: true },
         { name: 'Rice', itemType: 'regular', category: 'Rice', isVegetarian: true },
@@ -470,11 +461,11 @@ export const OFFICIAL_CHITKARA_RECURRING_DAYS: Record<DayOfWeek, RecurringMenuMe
       dishes: [
         { name: 'Poha', itemType: 'regular', category: 'Main', isVegetarian: true },
         {
-          name: 'Cornflakes With Milk / Sweet Daliya',
+          name: 'Cornflakes with Milk / Sweet Daliya',
           itemType: 'alternative',
           alternativeGroup: 'sun-breakfast-alt-1',
           options: [
-            { id: 'sun-breakfast-alt-1-opt-1', name: 'Cornflakes With Milk', isVegetarian: true },
+            { id: 'sun-breakfast-alt-1-opt-1', name: 'Cornflakes with Milk', isVegetarian: true },
             { id: 'sun-breakfast-alt-1-opt-2', name: 'Sweet Daliya', isVegetarian: true },
           ],
           servingCondition: 'Alternate weeks · Subject to availability',
@@ -502,7 +493,7 @@ export const OFFICIAL_CHITKARA_RECURRING_DAYS: Record<DayOfWeek, RecurringMenuMe
     },
     {
       slotId: 'snacks',
-      name: 'Evening Snacks',
+      name: 'Evening Tea & Snacks',
       dishes: [
         { name: 'Tea', itemType: 'regular', category: 'Beverage', isVegetarian: true },
         { name: 'Chips', itemType: 'regular', category: 'Main', isVegetarian: true },
@@ -512,15 +503,16 @@ export const OFFICIAL_CHITKARA_RECURRING_DAYS: Record<DayOfWeek, RecurringMenuMe
       slotId: 'dinner',
       name: 'Dinner',
       dishes: [
-        { name: 'Chana Mah Dal', itemType: 'regular', category: 'Main', isVegetarian: true },
+        { name: 'Saboot Moong', itemType: 'regular', category: 'Main', isVegetarian: true },
+        { name: 'Paneer', itemType: 'regular', category: 'Main', isVegetarian: true },
         {
-          name: 'Paneer & Egg Curry (2 Pcs) / Egg Bhurji (Once a Month)',
+          name: 'Egg Curry (2 Pcs) / Egg Bhurji (Once a Month)',
           itemType: 'alternative',
           alternativeGroup: 'sun-dinner-alt-1',
           options: [
             {
               id: 'sun-dinner-alt-1-opt-1',
-              name: 'Paneer & Egg Curry (2 Pcs)',
+              name: 'Egg Curry (2 Pcs)',
               isVegetarian: false,
             },
             {
@@ -536,6 +528,9 @@ export const OFFICIAL_CHITKARA_RECURRING_DAYS: Record<DayOfWeek, RecurringMenuMe
           isSpecial: true,
           isAlternative: true,
           servingNote: 'Alternate week item; Egg Bhurji is served once a month',
+          needsReview: true,
+          reviewNote:
+            'Verify printed punctuation: confirm whether "Paneer" is served separately alongside the Egg Curry / Egg Bhurji alternative group.',
         },
         { name: 'Salad', itemType: 'regular', category: 'Salad', isVegetarian: true },
         { name: 'Rice', itemType: 'regular', category: 'Rice', isVegetarian: true },
@@ -546,13 +541,13 @@ export const OFFICIAL_CHITKARA_RECURRING_DAYS: Record<DayOfWeek, RecurringMenuMe
 };
 
 /**
- * Materializes a full WeekMenu from a published RecurringMenuTemplate + active MealTimingsConfig.
- * Preserves structured alternative groups cleanly and remains backward compatible with older docs.
+ * Materializes a full WeekMenu from a published RecurringMenuTemplate + dynamic schedule config.
+ * Every individual date receives its own date-specific timings (weekday vs weekend vs holiday vs override).
  */
 export function materializeWeekFromRecurringTemplate(
   template: RecurringMenuTemplate,
   targetDateStr: string,
-  timings: MealTimingsConfig = DEFAULT_CHITKARA_TIMINGS
+  scheduleOrTimings: DynamicMealScheduleConfig | MealTimingsConfig = DEFAULT_SCHEDULE_CONFIG
 ): WeekMenu {
   const boundaries = getWeekBoundaries(targetDateStr);
   const weekId = `week-${boundaries.monday}`;
@@ -564,19 +559,24 @@ export function materializeWeekFromRecurringTemplate(
     currentDate.setUTCDate(start.getUTCDate() + idx);
     const dateStr = currentDate.toISOString().split('T')[0];
 
+    const dayTimings: MealTimingsConfig = isDynamicScheduleConfig(scheduleOrTimings)
+      ? getMealTimingsForDate(dateStr, scheduleOrTimings)
+      : scheduleOrTimings;
+    const fallbackTimings = getMealTimingsForDate(dateStr, DEFAULT_SCHEDULE_CONFIG);
+
     const templateMeals = template.days[dayName] || [];
 
     days[dateStr] = templateMeals.map((tm) => {
       const mealId = `${dateStr}-${tm.slotId}`;
-      const slotTiming = timings[tm.slotId];
+      const slotTiming = dayTimings[tm.slotId];
       return {
         id: mealId,
         date: dateStr,
         dayOfWeek: dayName,
         slotId: tm.slotId,
         name: slotTiming?.name || tm.name,
-        startTime: slotTiming?.startTime || DEFAULT_CHITKARA_TIMINGS[tm.slotId].startTime,
-        endTime: slotTiming?.endTime || DEFAULT_CHITKARA_TIMINGS[tm.slotId].endTime,
+        startTime: slotTiming?.startTime || fallbackTimings[tm.slotId].startTime,
+        endTime: slotTiming?.endTime || fallbackTimings[tm.slotId].endTime,
         dishes: tm.dishes.map((d, dIdx): Dish => {
           const baseDish: Dish = {
             id: `${mealId}-d${dIdx + 1}`,
@@ -590,6 +590,8 @@ export function materializeWeekFromRecurringTemplate(
             ...(d.isSpecial ? { isSpecial: d.isSpecial } : {}),
             ...(d.isAlternative ? { isAlternative: d.isAlternative } : {}),
             ...(d.servingNote ? { servingNote: d.servingNote } : {}),
+            ...(d.needsReview ? { needsReview: d.needsReview } : {}),
+            ...(d.reviewNote ? { reviewNote: d.reviewNote } : {}),
           };
           const resolved = resolveDishStructure(baseDish);
           return {
@@ -653,6 +655,8 @@ export function extractRecurringDaysFromWeekMenu(
             ...(d.isSpecial ? { isSpecial: d.isSpecial } : {}),
             ...(resolved.itemType === 'alternative' ? { isAlternative: true } : {}),
             ...(d.servingNote ? { servingNote: d.servingNote } : {}),
+            ...(d.needsReview ? { needsReview: d.needsReview } : {}),
+            ...(d.reviewNote ? { reviewNote: d.reviewNote } : {}),
           };
         }),
       }));
@@ -664,18 +668,20 @@ export function extractRecurringDaysFromWeekMenu(
 }
 
 /**
- * Helper strictly for seeding/tests: constructs the RecurringMenuTemplate payload from the official menu board.
+ * Helper strictly for seeding/tests: constructs the RecurringMenuTemplate payload from the official menu.
  */
 export function buildOfficialRecurringTemplate(
   publishedBy: string,
-  version: number = 3,
-  publishedAt: string = new Date().toISOString()
+  version: number = 4,
+  publishedAt: string = new Date().toISOString(),
+  effectiveFrom: string = OFFICIAL_MENU_EFFECTIVE_FROM
 ): RecurringMenuTemplate {
   return {
     id: 'recurringMenu',
     version,
     isPublished: true,
     source: OFFICIAL_MENU_SOURCE,
+    effectiveFrom,
     publishedAt,
     publishedBy,
     guidelines: OFFICIAL_MESS_GUIDELINES,
@@ -684,12 +690,12 @@ export function buildOfficialRecurringTemplate(
 }
 
 /**
- * Helper strictly for seeding/tests: generates a WeekMenu for a target date using the official menu board data.
+ * Helper strictly for seeding/tests: generates a WeekMenu for a target date using dynamic date-based timings.
  */
 export function buildWeekMenuForDate(
   mondayDateStr: string,
-  timings: MealTimingsConfig = DEFAULT_CHITKARA_TIMINGS
+  scheduleOrTimings: DynamicMealScheduleConfig | MealTimingsConfig = DEFAULT_SCHEDULE_CONFIG
 ): WeekMenu {
-  const template = buildOfficialRecurringTemplate('mess-committee@chitkara-import', 3);
-  return materializeWeekFromRecurringTemplate(template, mondayDateStr, timings);
+  const template = buildOfficialRecurringTemplate('mess-committee@chitkara-import', 4);
+  return materializeWeekFromRecurringTemplate(template, mondayDateStr, scheduleOrTimings);
 }

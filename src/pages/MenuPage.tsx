@@ -7,6 +7,8 @@ import { MessGuidelinesCard } from '@/components/student/MessGuidelinesCard';
 import { RatingModal } from '@/components/student/RatingModal';
 import { DietaryMark } from '@/components/common/DietaryMark';
 import { useISTClock } from '@/hooks/useMealSchedule';
+import { mealTimingService } from '@/services/mealTimingService';
+import { resolveScheduleForDate } from '@/config/mealTimings';
 import { formatFriendlyDate, formatISODate, getWeekBoundaries } from '@/utils/dateUtils';
 import { Search, Info } from 'lucide-react';
 
@@ -71,6 +73,13 @@ export const MenuPage: React.FC<MenuPageProps> = ({
   const [selectedMealForRating, setSelectedMealForRating] = useState<MealOccurrence | null>(null);
   const [ratingRefreshKey, setRatingRefreshKey] = useState<number>(0);
   const [highlightedDishId, setHighlightedDishId] = useState<string | null>(null);
+  const [scheduleConfig, setScheduleConfig] = useState(() =>
+    mealTimingService.getCurrentSchedule()
+  );
+
+  useEffect(() => {
+    return mealTimingService.subscribeToSchedule(setScheduleConfig);
+  }, []);
 
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
@@ -140,6 +149,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({
   };
 
   const mealsForDate = weekMenu.days[selectedDate] || [];
+  const selectedSchedule = resolveScheduleForDate(selectedDate, scheduleConfig);
 
   return (
     <div className="space-y-4 pb-tab-bar">
@@ -147,7 +157,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({
         <div className="space-y-1 min-w-0">
           <h1 className="text-large-title text-[var(--label)]">Menu</h1>
           <p className="text-meta text-[var(--label-secondary)] truncate">
-            {formatFriendlyDate(selectedDate)} · Chitkara Mess
+            {formatFriendlyDate(selectedDate)} · {selectedSchedule.scheduleLabel}
           </p>
         </div>
 

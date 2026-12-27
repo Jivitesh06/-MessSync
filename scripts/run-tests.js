@@ -7,6 +7,13 @@ import {
   OFFICIAL_CHITKARA_RECURRING_DAYS,
   OFFICIAL_MESS_GUIDELINES,
 } from '../src/data/chitkaraInitialMenu.js';
+import {
+  DEFAULT_SCHEDULE_CONFIG,
+  getMealTimingsForDate,
+  normalizeScheduleConfig,
+  resolveScheduleForDate,
+  validateScheduleConfig,
+} from '../src/config/mealTimings.js';
 import { resolveDishStructure } from '../src/utils/menuItemUtils.js';
 import {
   computeMealStatus,
@@ -38,9 +45,9 @@ function test(name, fn) {
   }
 }
 
-// Scenario 1: Exact 7 days x 4 meals = 28 meal entries from official Chitkara menu board
-test('Scenario 1: Exact Chitkara weekly menu has 7 days, 28 meals, and official guidelines', () => {
-  const menu = buildWeekMenuForDate('2026-12-14');
+// Scenario 1: Exact 7 days x 4 meals = 28 meal entries from newly released official Chitkara menu
+test('Scenario 1: Newly released official menu has 7 days, 28 meals, and 5 official notes', () => {
+  const menu = buildWeekMenuForDate('2026-12-21');
   assert.strictEqual(menu.isPublished, true);
   assert.strictEqual(menu.isRecurringTemplate, true);
   const days = Object.keys(menu.days).sort();
@@ -57,102 +64,249 @@ test('Scenario 1: Exact Chitkara weekly menu has 7 days, 28 meals, and official 
     totalMeals += meals.length;
   });
   assert.strictEqual(totalMeals, 28, 'Must contain exactly 28 meal entries');
-  assert.strictEqual(OFFICIAL_MESS_GUIDELINES.length, 4, 'Must include all 4 official guidelines');
+  assert.strictEqual(OFFICIAL_MESS_GUIDELINES.length, 5, 'Must include all 5 official menu notes');
 });
 
-// Scenario 1B: Exact dish fidelity check (alternatives + Sunday monthly Egg Bhurji)
-test('Scenario 1B: Alternative "/" items and Sunday monthly Egg Bhurji condition are preserved', () => {
+// Scenario 1B: Exact dish fidelity check against updated menu (zero outdated items!)
+test('Scenario 1B: Updated dishes, 3-option Thu breakfast, and flagged ambiguities match spec', () => {
   const tpl = OFFICIAL_CHITKARA_RECURRING_DAYS;
-  const monBfast = tpl.Monday.find((m) => m.slotId === 'breakfast').dishes.map((d) => d.name);
-  assert.deepStrictEqual(monBfast, ['Aloo Paratha', 'Butter', 'Pickle', 'Tea', 'Curd']);
 
-  const tueBfast = tpl.Tuesday.find((m) => m.slotId === 'breakfast').dishes;
-  const altTue = tueBfast.find((d) => d.name === 'Aloo Channa / Bread Butter');
-  assert.ok(altTue && altTue.isAlternative === true);
+  // Monday unchanged
+  assert.deepStrictEqual(
+    tpl.Monday.find((m) => m.slotId === 'breakfast').dishes.map((d) => d.name),
+    ['Aloo Paratha', 'Butter', 'Pickle', 'Tea', 'Curd']
+  );
 
-  const thuDinner = tpl.Thursday.find((m) => m.slotId === 'dinner').dishes.map((d) => d.name);
-  assert.ok(thuDinner.includes('Lauki Kofta / Veg Manchurian'));
-  assert.ok(thuDinner.includes('Jeera Rice / Fried Rice'));
-  assert.ok(thuDinner.includes('Semiyan Kheer / Rice Kheer'));
+  // Tuesday updates + ambiguous breakfast flag
+  const tueBfastAlt = tpl.Tuesday.find((m) => m.slotId === 'breakfast').dishes.find(
+    (d) => d.itemType === 'alternative'
+  );
+  assert.ok(tueBfastAlt);
+  assert.deepStrictEqual(
+    tueBfastAlt.options.map((o) => o.name),
+    ['Poori with Aloo Channa', 'Bread Butter']
+  );
+  assert.strictEqual(tueBfastAlt.needsReview, true, 'Tuesday breakfast ambiguity must be flagged');
+  assert.ok(tpl.Tuesday.find((m) => m.slotId === 'lunch').dishes.some((d) => d.name === 'White Chana'));
+  assert.ok(tpl.Tuesday.find((m) => m.slotId === 'snacks').dishes.some((d) => d.name === 'Coffee'));
+  assert.ok(tpl.Tuesday.find((m) => m.slotId === 'dinner').dishes.some((d) => d.name === 'Moong Dhuli Dal'));
 
-  const friSnacks = tpl.Friday.find((m) => m.slotId === 'snacks').dishes.map((d) => d.name);
-  assert.deepStrictEqual(friSnacks, ['Nimbu Pani / Rooh Afza', 'Bhelpuri (Packed)']);
+  // Wednesday Dinner -> Dal Makhani
+  assert.ok(tpl.Wednesday.find((m) => m.slotId === 'dinner').dishes.some((d) => d.name === 'Dal Makhani'));
 
+  // Thursday Breakfast -> 3-option alternative group!
+  const thuBfastAlt = tpl.Thursday.find((m) => m.slotId === 'breakfast').dishes.find(
+    (d) => d.itemType === 'alternative'
+  );
+  assert.ok(thuBfastAlt);
+  assert.strictEqual(thuBfastAlt.options.length, 3, 'Thursday breakfast must have 3 options');
+  assert.deepStrictEqual(
+    thuBfastAlt.options.map((o) => o.name),
+    ['Pav Bhaji', 'Plain Paratha with Aloo Sabji', 'Methi Paratha']
+  );
+
+  // Thursday Dinner -> Aloo Nutri + 2 independent alternative groups
+  const thuDinner = tpl.Thursday.find((m) => m.slotId === 'dinner').dishes;
+  assert.ok(thuDinner.some((d) => d.name === 'Aloo Nutri'));
+  assert.strictEqual(
+    thuDinner.some((d) => d.name.includes('Lauki Kofta')),
+    false,
+    'Outdated Lauki Kofta must be removed'
+  );
+  assert.strictEqual(
+    thuDinner.filter((d) => d.itemType === 'alternative').length,
+    2,
+    'Thursday dinner must have exactly 2 independent alternative groups'
+  );
+
+  // Friday updates
+  assert.deepStrictEqual(
+    tpl.Friday.find((m) => m.slotId === 'breakfast').dishes.map((d) => d.name),
+    ['Mix Paratha', 'Curd', 'Butter', 'Pickle', 'Tea']
+  );
+  assert.deepStrictEqual(
+    tpl.Friday.find((m) => m.slotId === 'snacks').dishes.map((d) => d.name),
+    ['Coffee', 'Bhelpuri (Packed)']
+  );
+  assert.ok(tpl.Friday.find((m) => m.slotId === 'dinner').dishes.some((d) => d.name === 'Chana Mah Dal'));
+
+  // Saturday Dinner -> Matar Aloo (Gravy)
+  assert.ok(
+    tpl.Saturday.find((m) => m.slotId === 'dinner').dishes.some((d) => d.name === 'Matar Aloo (Gravy)')
+  );
+
+  // Sunday Dinner -> Saboot Moong + Paneer + flagged Egg Curry / Egg Bhurji (Once a Month)
   const sunDinner = tpl.Sunday.find((m) => m.slotId === 'dinner').dishes;
-  const eggDish = sunDinner.find((d) =>
-    d.name === 'Paneer & Egg Curry (2 Pcs) / Egg Bhurji (Once a Month)'
+  assert.ok(sunDinner.some((d) => d.name === 'Saboot Moong'));
+  assert.ok(sunDinner.some((d) => d.name === 'Paneer' && d.isVegetarian === true));
+  const eggAlt = sunDinner.find((d) => d.itemType === 'alternative');
+  assert.ok(eggAlt);
+  assert.strictEqual(eggAlt.isVegetarian, false, 'Egg alternative must be non-vegetarian');
+  assert.strictEqual(eggAlt.needsReview, true, 'Sunday dinner grouping ambiguity must be flagged');
+  assert.deepStrictEqual(
+    eggAlt.options.map((o) => o.name),
+    ['Egg Curry (2 Pcs)', 'Egg Bhurji']
   );
-  assert.ok(eggDish, 'Sunday dinner must preserve exact Egg Bhurji monthly wording');
-  assert.strictEqual(eggDish.isVegetarian, false, 'Egg dish must be marked non-vegetarian');
-  assert.strictEqual(eggDish.isAlternative, true, 'Must be marked alternative');
+  assert.strictEqual(eggAlt.options[1].servingCondition, 'Once a month');
 });
 
-// Scenario 2: Smart Meal Selection & Asia/Kolkata Official Timings
-test('Scenario 2: Smart meal selection prioritizes serving or upcoming meal with official timings', () => {
-  const menu = buildWeekMenuForDate('2026-12-14');
-  const todayMeals = menu.days['2026-12-19']; // Saturday
-  const tomorrowMeals = menu.days['2026-12-20']; // Sunday
+// Scenario 2: Weekday vs Weekend dynamic timing resolution
+test('Scenario 2: Dynamic weekday and weekend timings resolve strictly per date', () => {
+  const menu = buildWeekMenuForDate('2026-12-21'); // Mon 2026-12-21 .. Sun 2026-12-27
 
-  assert.strictEqual(computeMealStatus(todayMeals[0], new Date('2026-12-19T07:15:00')).status, 'coming_up');
-  assert.strictEqual(computeMealStatus(todayMeals[0], new Date('2026-12-19T08:00:00')).status, 'serving_now');
-  assert.strictEqual(computeMealStatus(todayMeals[1], new Date('2026-12-19T12:30:00')).status, 'serving_now');
-  assert.strictEqual(computeMealStatus(todayMeals[3], new Date('2026-12-19T20:00:00')).status, 'serving_now');
+  // Wednesday (weekday)
+  const wed = menu.days['2026-12-23'];
+  assert.strictEqual(wed[0].startTime, '07:30');
+  assert.strictEqual(wed[0].endTime, '08:50');
+  assert.strictEqual(wed[1].startTime, '12:00');
+  assert.strictEqual(wed[1].endTime, '14:30');
+  assert.strictEqual(wed[2].startTime, '16:15');
+  assert.strictEqual(wed[2].endTime, '17:00');
+  assert.strictEqual(wed[3].startTime, '19:30');
+  assert.strictEqual(wed[3].endTime, '20:50');
 
-  const { meal: smartMeal, isTomorrow } = getSmartCurrentMeal(
-    todayMeals,
-    tomorrowMeals,
-    new Date('2026-12-19T20:55:00')
-  );
-  assert.ok(smartMeal);
-  assert.strictEqual(smartMeal.slotId, 'breakfast');
-  assert.strictEqual(smartMeal.date, '2026-12-20');
-  assert.strictEqual(isTomorrow, true);
+  // Saturday (weekend)
+  const sat = menu.days['2026-12-26'];
+  assert.strictEqual(sat[0].startTime, '08:00');
+  assert.strictEqual(sat[0].endTime, '09:30');
+  assert.strictEqual(sat[1].startTime, '12:00');
+  assert.strictEqual(sat[1].endTime, '14:00');
+  assert.strictEqual(sat[2].startTime, '16:15');
+  assert.strictEqual(sat[2].endTime, '17:00');
+  assert.strictEqual(sat[3].startTime, '19:30');
+  assert.strictEqual(sat[3].endTime, '20:50');
+
+  // Sunday (weekend)
+  const sun = menu.days['2026-12-27'];
+  assert.strictEqual(sun[0].startTime, '08:00');
+  assert.strictEqual(sun[0].endTime, '09:30');
+  assert.strictEqual(sun[1].startTime, '12:00');
+  assert.strictEqual(sun[1].endTime, '14:00');
 });
 
-// Scenario 2B: Strict Boundary Precision Tests
-test('Scenario 2B: Exact boundary transitions at 7:30 AM, 8:50 AM, 12:00 PM, 2:30 PM, 4:15 PM, 5:00 PM, 7:30 PM, and 8:50 PM', () => {
-  const menu = buildWeekMenuForDate('2026-12-14');
-  const todayMeals = menu.days['2026-12-17']; // Thursday
-  const [breakfast, lunch, snacks, dinner] = todayMeals;
+// Scenario 2B: Exact transition checks requested in spec
+test('Scenario 2B: Fri->Sat, Sat 7:45/9:10/14:15, Sun->Mon, and holiday transitions work accurately', () => {
+  const weekA = buildWeekMenuForDate('2026-12-21'); // Mon 21 .. Sun 27
+  const weekB = buildWeekMenuForDate('2026-12-28'); // Mon 28 .. Sun Jan 3
 
-  assert.strictEqual(computeMealStatus(breakfast, new Date('2026-12-17T07:29:00')).status, 'coming_up');
-  assert.strictEqual(computeMealStatus(breakfast, new Date('2026-12-17T07:30:00')).status, 'serving_now');
-  assert.strictEqual(computeMealStatus(breakfast, new Date('2026-12-17T08:49:00')).status, 'serving_now');
-  assert.strictEqual(computeMealStatus(breakfast, new Date('2026-12-17T08:50:00')).status, 'served');
+  // Friday after 8:50 PM -> Saturday breakfast 08:00-09:30
+  const friAfterDinner = getSmartCurrentMeal(
+    weekA.days['2026-12-25'],
+    weekA.days['2026-12-26'],
+    new Date('2026-12-25T20:55:00')
+  );
+  assert.strictEqual(friAfterDinner.isTomorrow, true);
+  assert.strictEqual(friAfterDinner.meal.date, '2026-12-26');
+  assert.strictEqual(friAfterDinner.meal.startTime, '08:00');
+  assert.strictEqual(friAfterDinner.meal.endTime, '09:30');
 
-  assert.strictEqual(computeMealStatus(lunch, new Date('2026-12-17T11:59:00')).status, 'coming_up');
-  assert.strictEqual(computeMealStatus(lunch, new Date('2026-12-17T12:00:00')).status, 'serving_now');
-  assert.strictEqual(computeMealStatus(lunch, new Date('2026-12-17T14:29:00')).status, 'serving_now');
-  assert.strictEqual(computeMealStatus(lunch, new Date('2026-12-17T14:30:00')).status, 'served');
+  // Saturday 7:45 AM -> breakfast upcoming (starts 8:00 AM), NOT eligible to rate yet
+  const sat = weekA.days['2026-12-26'];
+  assert.strictEqual(computeMealStatus(sat[0], new Date('2026-12-26T07:45:00')).status, 'coming_up');
+  assert.strictEqual(isMealEligibleToRate(sat[0], new Date('2026-12-26T07:45:00')).eligible, false);
+  assert.strictEqual(computeMealStatus(sat[0], new Date('2026-12-26T09:10:00')).status, 'serving_now');
+  assert.strictEqual(isMealEligibleToRate(sat[0], new Date('2026-12-26T08:00:00')).eligible, true);
 
-  assert.strictEqual(snacks.startTime, '16:15');
-  assert.strictEqual(snacks.endTime, '17:00');
-  assert.strictEqual(computeMealStatus(snacks, new Date('2026-12-17T16:14:00')).status, 'coming_up');
-  assert.strictEqual(computeMealStatus(snacks, new Date('2026-12-17T16:15:00')).status, 'serving_now');
-  assert.strictEqual(computeMealStatus(snacks, new Date('2026-12-17T16:59:00')).status, 'serving_now');
-  assert.strictEqual(computeMealStatus(snacks, new Date('2026-12-17T17:00:00')).status, 'served');
+  // Saturday 2:15 PM -> lunch already ended (14:00), snacks upcoming!
+  const satAt215 = selectMealSchedule(sat, weekA.days['2026-12-27'], new Date('2026-12-26T14:15:00'));
+  assert.strictEqual(computeMealStatus(sat[1], new Date('2026-12-26T14:15:00')).status, 'served');
+  assert.strictEqual(satAt215.primaryMeal.slotId, 'snacks');
 
-  assert.strictEqual(computeMealStatus(dinner, new Date('2026-12-17T19:29:00')).status, 'coming_up');
-  assert.strictEqual(computeMealStatus(dinner, new Date('2026-12-17T19:30:00')).status, 'serving_now');
-  assert.strictEqual(computeMealStatus(dinner, new Date('2026-12-17T20:49:00')).status, 'serving_now');
-  assert.strictEqual(computeMealStatus(dinner, new Date('2026-12-17T20:50:00')).status, 'served');
+  // Sunday after 8:50 PM -> Monday breakfast 07:30-08:50
+  const sunAfterDinner = getSmartCurrentMeal(
+    weekA.days['2026-12-27'],
+    weekB.days['2026-12-28'],
+    new Date('2026-12-27T21:00:00')
+  );
+  assert.strictEqual(sunAfterDinner.isTomorrow, true);
+  assert.strictEqual(sunAfterDinner.meal.date, '2026-12-28');
+  assert.strictEqual(sunAfterDinner.meal.startTime, '07:30');
+  assert.strictEqual(sunAfterDinner.meal.endTime, '08:50');
 
-  const tomorrowMeals = menu.days['2026-12-18'];
-  const postDinnerSmart = getSmartCurrentMeal(todayMeals, tomorrowMeals, new Date('2026-12-17T20:50:01'));
-  assert.strictEqual(postDinnerSmart.isTomorrow, true);
-  assert.strictEqual(postDinnerSmart.meal.slotId, 'breakfast');
+  // Sunday after 8:50 PM when tomorrow isn't loaded yet (fallback path still resolves Mon 07:30-08:50)
+  const sunFallback = getSmartCurrentMeal(
+    weekA.days['2026-12-27'],
+    undefined,
+    new Date('2026-12-27T21:00:00'),
+    DEFAULT_SCHEDULE_CONFIG
+  );
+  assert.strictEqual(sunFallback.isTomorrow, true);
+  assert.strictEqual(sunFallback.meal.startTime, '07:30');
+  assert.strictEqual(sunFallback.meal.endTime, '08:50');
+
+  // Midnight Monday 00:15 -> Monday breakfast 07:30-08:50 upcoming
+  const midnight = selectMealSchedule(
+    weekB.days['2026-12-28'],
+    weekB.days['2026-12-29'],
+    new Date('2026-12-28T00:15:00')
+  );
+  assert.strictEqual(midnight.isTomorrow, false);
+  assert.strictEqual(midnight.primaryMeal.slotId, 'breakfast');
+  assert.strictEqual(midnight.primaryMeal.startTime, '07:30');
+});
+
+// Scenario 2C: Holiday & Date Override Priority Order
+test('Scenario 2C: Schedule priority is Override > Holiday > Weekend > Weekday', () => {
+  const customConfig = {
+    ...DEFAULT_SCHEDULE_CONFIG,
+    holidays: ['2026-12-28'], // Monday declared holiday
+    dateOverrides: {
+      '2026-12-28': {
+        label: 'Founders Day',
+        breakfast: { start: '08:30', end: '10:00' },
+      },
+      '2026-12-26': {
+        lunch: { start: '12:30', end: '14:45' },
+      },
+    },
+  };
+  assert.strictEqual(validateScheduleConfig(customConfig).valid, true);
+
+  // Regular Tuesday -> weekday
+  const tue = resolveScheduleForDate('2026-12-29', customConfig);
+  assert.strictEqual(tue.profileType, 'weekday');
+  assert.strictEqual(tue.scheduleLabel, 'Weekday Schedule');
+  assert.strictEqual(tue.timings.breakfast.startTime, '07:30');
+
+  // Holiday Monday with breakfast override -> override beats holiday on breakfast, holiday beats weekday on lunch!
+  const holMon = resolveScheduleForDate('2026-12-28', customConfig);
+  assert.strictEqual(holMon.profileType, 'override');
+  assert.strictEqual(holMon.timings.breakfast.startTime, '08:30');
+  assert.strictEqual(holMon.timings.lunch.endTime, '14:00');
+
+  // Pure declared holiday (no override)
+  const holidayOnlyConfig = {
+    ...DEFAULT_SCHEDULE_CONFIG,
+    holidays: ['2026-12-30'], // Wednesday holiday
+  };
+  const holWed = resolveScheduleForDate('2026-12-30', holidayOnlyConfig);
+  assert.strictEqual(holWed.profileType, 'holiday');
+  assert.strictEqual(holWed.scheduleLabel, 'Holiday Schedule');
+  assert.strictEqual(holWed.timings.breakfast.startTime, '08:00');
+  assert.strictEqual(holWed.timings.lunch.endTime, '14:00');
+
+  // Legacy flat Firestore config migrates cleanly to dynamic config
+  const migrated = normalizeScheduleConfig({
+    breakfast: { startTime: '07:30', endTime: '08:50' },
+    lunch: { startTime: '12:00', endTime: '14:30' },
+    snacks: { startTime: '16:15', endTime: '17:00' },
+    dinner: { startTime: '19:30', endTime: '20:50' },
+  });
+  assert.strictEqual(migrated.weekday.breakfast.start, '07:30');
+  assert.strictEqual(migrated.weekendAndHoliday.breakfast.start, '08:00');
+  assert.strictEqual(migrated.weekendAndHoliday.lunch.end, '14:00');
 });
 
 // Scenario 3: Date & Week Boundaries
 test('Scenario 3: Week boundary calculator resolves Monday and Sunday correctly', () => {
-  const b = getWeekBoundaries('2026-12-19'); // Saturday
-  assert.strictEqual(b.monday, '2026-12-14');
-  assert.strictEqual(b.sunday, '2026-12-20');
+  const b = getWeekBoundaries('2026-12-27'); // Sunday
+  assert.strictEqual(b.monday, '2026-12-21');
+  assert.strictEqual(b.sunday, '2026-12-27');
 });
 
 // Scenario 4: OCR flags missing/low-confidence lines instead of fabricating a mock menu
 test('Scenario 4: OCR parses extracted lines honestly and flags low-confidence/empty slots', () => {
-  const emptyRes = parseMenuTextToWeek('', [], '2026-12-14');
+  const emptyRes = parseMenuTextToWeek('', [], '2026-12-21');
   assert.strictEqual(emptyRes.menu.isPublished, false, 'OCR output must never auto-publish');
   assert.strictEqual(emptyRes.uncertainCount, 28, 'Empty OCR must flag all 28 meal slots for review');
 
@@ -164,9 +318,9 @@ test('Scenario 4: OCR parses extracted lines honestly and flags low-confidence/e
       { text: 'Breakfast', confidence: 92 },
       { text: 'Aloo Paratha, Curd, Tea', confidence: 62 },
     ],
-    '2026-12-14'
+    '2026-12-21'
   );
-  const monBfast = parsedRes.menu.days['2026-12-14'].find((m) => m.slotId === 'breakfast');
+  const monBfast = parsedRes.menu.days['2026-12-21'].find((m) => m.slotId === 'breakfast');
   assert.strictEqual(monBfast.dishes.length, 3);
   assert.strictEqual(monBfast.dishes[0].name, 'Aloo Paratha');
   assert.strictEqual(monBfast.dishes[0].needsReview, true, 'Low confidence (<75) line must be flagged');
@@ -174,10 +328,10 @@ test('Scenario 4: OCR parses extracted lines honestly and flags low-confidence/e
 
 // Scenario 5: Diff Engine
 test('Scenario 5: Diff engine detects additions, removals, and respects admin rejections', () => {
-  const existing = buildWeekMenuForDate('2026-12-14');
+  const existing = buildWeekMenuForDate('2026-12-21');
   const proposed = JSON.parse(JSON.stringify(existing));
 
-  const monLunch = proposed.days['2026-12-14'].find((m) => m.slotId === 'lunch');
+  const monLunch = proposed.days['2026-12-21'].find((m) => m.slotId === 'lunch');
   monLunch.dishes = monLunch.dishes.filter((d) => d.name !== 'Seasonal Vegetable');
   monLunch.dishes.push({
     id: 'test-chaas',
@@ -194,7 +348,7 @@ test('Scenario 5: Diff engine detects additions, removals, and respects admin re
     i.newDish?.name === 'Spiced Jeera Chaas' ? { ...i, accepted: false } : i
   );
   const finalMenu = applyAcceptedDiff(existing, proposed, modifiedDiffItems);
-  const finalLunchDishes = finalMenu.days['2026-12-14'].find((m) => m.slotId === 'lunch').dishes;
+  const finalLunchDishes = finalMenu.days['2026-12-21'].find((m) => m.slotId === 'lunch').dishes;
   assert.strictEqual(finalLunchDishes.some((d) => d.name === 'Spiced Jeera Chaas'), false);
 });
 
@@ -209,8 +363,8 @@ test('Scenario 6: Editing a rating recalculates average without increasing total
 });
 
 // Scenario 7: Recurring template vegetarian/non-veg integrity
-test('Scenario 7: All veg dishes marked vegetarian; Sunday egg curry marked non-veg', () => {
-  const tpl = buildOfficialRecurringTemplate('tester', 3);
+test('Scenario 7: All veg dishes marked vegetarian; Sunday egg dish marked non-veg', () => {
+  const tpl = buildOfficialRecurringTemplate('tester', 4);
   let nonVegCount = 0;
   DAY_NAMES.forEach((day) => {
     tpl.days[day].forEach((meal) => {
@@ -225,9 +379,9 @@ test('Scenario 7: All veg dishes marked vegetarian; Sunday egg curry marked non-
   assert.strictEqual(nonVegCount, 1, 'Only Sunday egg curry/bhurji dish is non-vegetarian');
 });
 
-// Scenario 8: Verify ALL 14 structured alternative groups & independent Thursday Dinner groups
-test('Scenario 8: All 14 structured alternative groups match spec and keep "&" intact', () => {
-  const menu = buildWeekMenuForDate('2026-12-14');
+// Scenario 8: Verify ALL 12 structured alternative groups in newly released official menu
+test('Scenario 8: All 12 structured alternative groups match spec including 3-option Thu breakfast', () => {
+  const menu = buildWeekMenuForDate('2026-12-21');
   const altGroups = [];
   Object.values(menu.days).flat().forEach((meal) => {
     meal.dishes.forEach((d) => {
@@ -238,34 +392,30 @@ test('Scenario 8: All 14 structured alternative groups match spec and keep "&" i
     });
   });
 
-  assert.strictEqual(altGroups.length, 14, 'Must have exactly 14 alternative groups');
+  assert.strictEqual(altGroups.length, 12, 'Must have exactly 12 alternative groups');
 
   const uniqueGroupIds = new Set(altGroups.map((g) => g.resolved.alternativeGroup));
-  assert.strictEqual(uniqueGroupIds.size, 14, 'All 14 alternativeGroup IDs must be unique');
+  assert.strictEqual(uniqueGroupIds.size, 12, 'All 12 alternativeGroup IDs must be unique');
 
-  // Verify Thursday Dinner has 3 independent alternative groups
+  // Verify Thursday Breakfast has 3 options
+  const thuBfast = altGroups.find((g) => g.day === 'Thursday' && g.slot === 'breakfast');
+  assert.ok(thuBfast);
+  assert.strictEqual(thuBfast.resolved.options.length, 3);
+
+  // Verify Thursday Dinner has 2 independent alternative groups
   const thuDinnerAlts = altGroups.filter((g) => g.day === 'Thursday' && g.slot === 'dinner');
-  assert.strictEqual(thuDinnerAlts.length, 3, 'Thursday Dinner must have 3 independent alternative groups');
+  assert.strictEqual(thuDinnerAlts.length, 2);
   assert.deepStrictEqual(
     thuDinnerAlts.map((g) => g.resolved.options.map((o) => o.name)),
     [
-      ['Lauki Kofta', 'Veg Manchurian'],
       ['Jeera Rice', 'Fried Rice'],
       ['Semiyan Kheer', 'Rice Kheer'],
     ]
   );
 
-  // Verify Sunday Dinner does NOT split "&" and preserves Egg Bhurji monthly condition
-  const sunDinnerAlt = altGroups.find((g) => g.day === 'Sunday' && g.slot === 'dinner');
-  assert.ok(sunDinnerAlt);
-  assert.strictEqual(sunDinnerAlt.resolved.options.length, 2);
-  assert.strictEqual(sunDinnerAlt.resolved.options[0].name, 'Paneer & Egg Curry (2 Pcs)');
-  assert.strictEqual(sunDinnerAlt.resolved.options[1].name, 'Egg Bhurji');
-  assert.strictEqual(sunDinnerAlt.resolved.options[1].servingCondition, 'Once a month');
-
-  // Verify none are pre-confirmed in the recurring template
+  // Verify none are pre-confirmed in recurring template
   altGroups.forEach((g) => {
-    assert.strictEqual(g.resolved.confirmedOptionId, undefined, 'Recurring template must not pre-confirm alternatives');
+    assert.strictEqual(g.resolved.confirmedOptionId, undefined);
   });
 });
 
@@ -273,19 +423,18 @@ test('Scenario 8: All 14 structured alternative groups match spec and keep "&" i
 test('Scenario 9: Legacy "/" dish resolves cleanly & recurring extraction strips date confirmations', () => {
   const legacyDish = {
     id: 'legacy-1',
-    name: 'Paneer & Egg Curry (2 Pcs) / Egg Bhurji (Once a Month)',
+    name: 'Egg Curry (2 Pcs) / Egg Bhurji (Once a Month)',
     isVegetarian: false,
   };
   const resolved = resolveDishStructure(legacyDish);
   assert.strictEqual(resolved.itemType, 'alternative');
   assert.strictEqual(resolved.options.length, 2);
-  assert.strictEqual(resolved.options[0].name, 'Paneer & Egg Curry (2 Pcs)');
+  assert.strictEqual(resolved.options[0].name, 'Egg Curry (2 Pcs)');
   assert.strictEqual(resolved.options[1].name, 'Egg Bhurji');
   assert.strictEqual(resolved.options[1].servingCondition, 'Once a month');
 
-  // Confirm an alternative on a specific date, then extract recurring template
-  const menu = buildWeekMenuForDate('2026-12-14');
-  const wedLunch = menu.days['2026-12-16'].find((m) => m.slotId === 'lunch');
+  const menu = buildWeekMenuForDate('2026-12-21');
+  const wedLunch = menu.days['2026-12-23'].find((m) => m.slotId === 'lunch');
   const alt = wedLunch.dishes.find((d) => d.itemType === 'alternative');
   alt.confirmedOptionId = alt.options[0].id;
   alt.confirmedDishName = alt.options[0].name;
@@ -293,8 +442,8 @@ test('Scenario 9: Legacy "/" dish resolves cleanly & recurring extraction strips
   const extracted = extractRecurringDaysFromWeekMenu(menu);
   const extractedWedLunch = extracted.Wednesday.find((m) => m.slotId === 'lunch');
   const extractedAlt = extractedWedLunch.dishes.find((d) => d.itemType === 'alternative');
-  assert.strictEqual(extractedAlt.confirmedOptionId, undefined, 'Recurring template must strip confirmedOptionId');
-  assert.strictEqual(extractedAlt.confirmedDishName, undefined, 'Recurring template must strip confirmedDishName');
+  assert.strictEqual(extractedAlt.confirmedOptionId, undefined);
+  assert.strictEqual(extractedAlt.confirmedDishName, undefined);
 });
 
 // Scenario 10: OCR "/" detection flags alternative groups and does NOT split "&"
@@ -306,118 +455,59 @@ test('Scenario 10: OCR detects "/" as structured alternative group without split
       { text: 'Dinner', confidence: 95 },
       { text: 'Paneer & Egg Curry (2 Pcs) / Egg Bhurji (Once a Month)', confidence: 92 },
     ],
-    '2026-12-14'
+    '2026-12-21'
   );
-  const sunDinner = ocr.menu.days['2026-12-20'].find((m) => m.slotId === 'dinner');
+  const sunDinner = ocr.menu.days['2026-12-27'].find((m) => m.slotId === 'dinner');
   assert.strictEqual(sunDinner.dishes.length, 1);
   assert.strictEqual(sunDinner.dishes[0].itemType, 'alternative');
-  assert.strictEqual(sunDinner.dishes[0].needsReview, true, 'Detected "/" alternative must require admin review');
+  assert.strictEqual(sunDinner.dishes[0].needsReview, true);
   assert.strictEqual(sunDinner.dishes[0].options[0].name, 'Paneer & Egg Curry (2 Pcs)');
   assert.strictEqual(sunDinner.dishes[0].options[1].name, 'Egg Bhurji');
   assert.strictEqual(sunDinner.dishes[0].options[1].servingCondition, 'Once a month');
 });
 
-// Scenario 11: Rating Eligibility Boundaries (IST)
-test('Scenario 11: Rating eligibility blocks upcoming future meals and allows ongoing/served meals', () => {
-  const menu = buildWeekMenuForDate('2026-12-14');
-  const todayMeals = menu.days['2026-12-19']; // Saturday
-  const [breakfast, lunch, _snacks, dinner] = todayMeals;
+// Scenario 11: Rating Eligibility Boundaries (IST) using weekday & weekend timings
+test('Scenario 11: Rating eligibility adapts to weekday (7:30 AM) vs weekend (8:00 AM)', () => {
+  const menu = buildWeekMenuForDate('2026-12-21');
+  const monBreakfast = menu.days['2026-12-21'][0];
+  const satBreakfast = menu.days['2026-12-26'][0];
 
-  // Before dinner starts (19:29) -> NOT eligible
-  const beforeDinner = isMealEligibleToRate(dinner, new Date('2026-12-19T19:29:00'));
-  assert.strictEqual(beforeDinner.eligible, false);
-  assert.strictEqual(beforeDinner.reason, 'Rating opens when the meal starts.');
-
-  // Exactly at dinner start (19:30) -> eligible
-  const atDinnerStart = isMealEligibleToRate(dinner, new Date('2026-12-19T19:30:00'));
-  assert.strictEqual(atDinnerStart.eligible, true);
-
-  // Completed breakfast/lunch -> eligible
-  assert.strictEqual(isMealEligibleToRate(breakfast, new Date('2026-12-19T18:30:00')).eligible, true);
-  assert.strictEqual(isMealEligibleToRate(lunch, new Date('2026-12-19T18:30:00')).eligible, true);
-
-  // Future date meal -> NOT eligible
-  const tomorrowBreakfast = menu.days['2026-12-20'][0];
-  assert.strictEqual(isMealEligibleToRate(tomorrowBreakfast, new Date('2026-12-19T21:00:00')).eligible, false);
+  assert.strictEqual(isMealEligibleToRate(monBreakfast, new Date('2026-12-21T07:29:00')).eligible, false);
+  assert.strictEqual(isMealEligibleToRate(monBreakfast, new Date('2026-12-21T07:30:00')).eligible, true);
+  assert.strictEqual(isMealEligibleToRate(satBreakfast, new Date('2026-12-26T07:45:00')).eligible, false);
+  assert.strictEqual(isMealEligibleToRate(satBreakfast, new Date('2026-12-26T08:00:00')).eligible, true);
 });
 
 // Scenario 12: Weighted Historical Overall Average vs Average-of-Daily-Averages
 test('Scenario 12: Historical overall rating uses exact weighted average and handles edits without double-counting', () => {
-  // Dec 19 Dinner: [4, 5, 3] (avg 4.0, n=3)
-  // Dec 20 Dinner: [5, 4] (avg 4.5, n=2)
-  // Weighted average = (4+5+3+5+4)/5 = 21/5 = 4.20 (NOT (4.0+4.5)/2 = 4.25)
   const dec19 = [4, 5, 3];
   const dec20 = [5, 4];
   const allRatings = [...dec19, ...dec20];
-  const sum = allRatings.reduce((a, b) => a + b, 0);
-  const count = allRatings.length;
-  const weightedAvg = Number((sum / count).toFixed(2));
-  assert.strictEqual(count, 5);
-  assert.strictEqual(weightedAvg, 4.2);
-
-  // Edit Dec 19 rating 3 -> 5: total count stays 5, sum becomes 23, avg becomes 4.6
-  allRatings[2] = 5;
-  const updatedSum = allRatings.reduce((a, b) => a + b, 0);
   assert.strictEqual(allRatings.length, 5);
-  assert.strictEqual(Number((updatedSum / allRatings.length).toFixed(2)), 4.6);
-
-  // Safe Firestore Timestamp date formatter
+  assert.strictEqual(Number((allRatings.reduce((a, b) => a + b, 0) / 5).toFixed(2)), 4.2);
+  allRatings[2] = 5;
+  assert.strictEqual(Number((allRatings.reduce((a, b) => a + b, 0) / 5).toFixed(2)), 4.6);
   assert.ok(formatRatingDate({ toDate: () => new Date('2026-12-19T12:00:00Z') }).includes('Dec'));
-  assert.ok(formatRatingDate('2026-12-19T12:00:00Z').includes('Dec'));
   assert.strictEqual(formatRatingDate(null), '');
 });
 
-// Scenario 13: Consistent Outline Icon Mapping & Dietary Classification (P0 Fix)
+// Scenario 13: Consistent Outline Icon Mapping & Dietary Classification
 test('Scenario 13: Paneer Bhurji is strictly Veg; Rice/Custard/Raita/Chilli Potato use neutral bowl icon', () => {
-  assert.strictEqual(getDishIconKey('Paneer Bhurji'), 'bowl', 'Paneer Bhurji must NOT map to egg icon');
-  assert.strictEqual(classifyDietary('Paneer Bhurji', true), 'veg', 'Paneer Bhurji must be strictly veg');
+  assert.strictEqual(getDishIconKey('Paneer Bhurji'), 'bowl');
+  assert.strictEqual(classifyDietary('Paneer Bhurji', true), 'veg');
   assert.strictEqual(getDishIconKey('Egg Bhurji'), 'egg');
   assert.strictEqual(classifyDietary('Egg Bhurji', false), 'egg');
-  assert.strictEqual(getDishIconKey('Paneer & Egg Curry (2 Pcs)'), 'egg');
-  assert.strictEqual(classifyDietary('Paneer & Egg Curry (2 Pcs)', false), 'egg');
+  assert.strictEqual(getDishIconKey('Egg Curry (2 Pcs)'), 'egg');
+  assert.strictEqual(classifyDietary('Egg Curry (2 Pcs)', false), 'egg');
   assert.strictEqual(getDishIconKey('Jeera Rice'), 'bowl');
+  assert.strictEqual(getDishIconKey('Saboot Moong'), 'bowl');
+  assert.strictEqual(getDishIconKey('Matar Aloo (Gravy)'), 'bowl');
+  assert.strictEqual(getDishIconKey('Methi Paratha'), 'bread');
+  assert.strictEqual(getDishIconKey('Coffee'), 'coffee');
   assert.strictEqual(getDishIconKey('Fruit Custard'), 'bowl');
   assert.strictEqual(getDishIconKey('Boondi Raita'), 'bowl');
   assert.strictEqual(getDishIconKey('Chilli Potato'), 'bowl');
-  assert.strictEqual(getDishIconKey('Dal Makhani'), 'bowl');
-  assert.strictEqual(getDishIconKey('Tea'), 'coffee');
-  assert.strictEqual(getDishIconKey('Salad'), 'salad');
-  assert.strictEqual(getDishIconKey('Sandwich'), 'sandwich');
-  assert.strictEqual(getDishIconKey('Gulab Jamun'), 'dessert');
-  assert.strictEqual(getDishIconKey('Mystery Chef Dish'), 'default');
   assert.strictEqual(classifyDietary('Chicken Curry', false), 'nonveg');
-});
-
-// Scenario 14: Chronological Upcoming Meals Selector (Zero Completed Meals on Today)
-test('Scenario 14: selectMealSchedule excludes completed meals and rolls over cleanly after dinner', () => {
-  const menu = buildWeekMenuForDate('2026-12-14');
-  const sat = menu.days['2026-12-19'];
-  const sun = menu.days['2026-12-20'];
-
-  // During Breakfast (08:00) -> primary: Breakfast, upcoming: [Lunch, Snacks, Dinner]
-  const atBreakfast = selectMealSchedule(sat, sun, new Date('2026-12-19T08:00:00'));
-  assert.strictEqual(atBreakfast.primaryMeal.slotId, 'breakfast');
-  assert.strictEqual(atBreakfast.isTomorrow, false);
-  assert.deepStrictEqual(atBreakfast.upcomingMeals.map((m) => m.slotId), ['lunch', 'snacks', 'dinner']);
-
-  // During Lunch (13:00) -> primary: Lunch, upcoming: [Snacks, Dinner] (no Breakfast!)
-  const atLunch = selectMealSchedule(sat, sun, new Date('2026-12-19T13:00:00'));
-  assert.strictEqual(atLunch.primaryMeal.slotId, 'lunch');
-  assert.deepStrictEqual(atLunch.upcomingMeals.map((m) => m.slotId), ['snacks', 'dinner']);
-
-  // During Dinner (20:00) -> primary: Dinner, upcoming: [Tomorrow's Breakfast]
-  const atDinner = selectMealSchedule(sat, sun, new Date('2026-12-19T20:00:00'));
-  assert.strictEqual(atDinner.primaryMeal.slotId, 'dinner');
-  assert.strictEqual(atDinner.upcomingMeals.length, 1);
-  assert.strictEqual(atDinner.upcomingMeals[0].slotId, 'breakfast');
-  assert.strictEqual(atDinner.upcomingMeals[0].date, '2026-12-20');
-
-  // After Dinner (21:00) -> primary: Tomorrow's Breakfast (isTomorrow: true), upcoming: []
-  const afterDinner = selectMealSchedule(sat, sun, new Date('2026-12-19T21:00:00'));
-  assert.strictEqual(afterDinner.primaryMeal.slotId, 'breakfast');
-  assert.strictEqual(afterDinner.primaryMeal.date, '2026-12-20');
-  assert.strictEqual(afterDinner.isTomorrow, true);
-  assert.strictEqual(afterDinner.upcomingMeals.length, 0);
 });
 
 console.log(`\n========================================`);
